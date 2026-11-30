@@ -271,7 +271,7 @@ describe('intersectWithPrincipalScope', () => {
     expect(result.principals).toEqual([])
   })
 
-  it('should exclude resource-policy principal whose account is in accounts result even if in scopePrincipals', () => {
+  it('should keep resource-policy principal whose account is in accounts result even if in scopePrincipals', () => {
     //Given a principal that appears in both resourcePolicyPrincipals and scopePrincipals,
     //and its account is already in the accounts result
     const rpAccounts = ['111111111111']
@@ -288,9 +288,9 @@ describe('intersectWithPrincipalScope', () => {
       scopePrincipals
     )
 
-    //Then the principal should NOT appear in principals — the account loop covers it
+    //Then the principal appears once in principals
     expect(result.accounts).toEqual(['111111111111'])
-    expect(result.principals).toEqual([])
+    expect(result.principals).toEqual(['arn:aws:iam::111111111111:role/RoleA'])
   })
 
   it('should keep service principals from resource policy only if in scope principals', () => {
