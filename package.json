@@ -1,6 +1,6 @@
 {
   "name": "@actsecurity/iam-lens",
-  "version": "0.1.207",
+  "version": "0.1.208",
   "description": "Visibility in IAM in and across AWS accounts",
   "keywords": [
     "aws",

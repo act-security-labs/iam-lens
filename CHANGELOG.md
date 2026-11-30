@@ -1,3 +1,10 @@
+## [0.1.208](https://github.com/act-security-labs/iam-lens/compare/v0.1.207...v0.1.208) (2026-11-30)
+
+
+### Bug Fixes
+
+* **whoCan:** keep resource-policy-named principals when a principal scope includes their account ([#270](https://github.com/act-security-labs/iam-lens/issues/270)) ([8106184](https://github.com/act-security-labs/iam-lens/commit/8106184303f071a7364fe72d2851248f346c8b7d))
+
 ## [0.1.207](https://github.com/act-security-labs/iam-lens/compare/v0.1.206...v0.1.207) (2026-11-28)
 
 ## [0.1.206](https://github.com/act-security-labs/iam-lens/compare/v0.1.205...v0.1.206) (2026-11-26)
