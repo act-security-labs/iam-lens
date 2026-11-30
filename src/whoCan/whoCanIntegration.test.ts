@@ -5085,6 +5085,53 @@ const whoCanIntegrationTests: WhoCanIntegrationTest[] = [
         }
       ]
     }
+  },
+  {
+    name: 'principalScope account keeps a same-account principal named in the resource policy',
+    description:
+      'Same as the full whoCan on no-principal-bucket, scoped to the bucket account. IAMCollect has no identity grant for s3:ListBucket; the bucket policy names it, so it is allowed. Its identity grant for s3:GetBucketPolicy also makes the account search find it, and it must appear once per action.',
+    data: '1',
+    request: {
+      resource: 'arn:aws:s3:::no-principal-bucket',
+      actions: ['s3:ListBucket', 's3:GetBucketPolicy'],
+      principalScope: {
+        accounts: ['100000000002']
+      }
+    },
+    expected: {
+      who: [
+        {
+          action: 'GetBucketPolicy',
+          principal: 'arn:aws:iam::100000000002:role/IAMCollect',
+          service: 's3',
+          level: 'read',
+          resourceType: 'bucket'
+        },
+        {
+          action: 'ListBucket',
+          principal: 'arn:aws:iam::100000000002:role/IAMCollect',
+          service: 's3',
+          level: 'list',
+          resourceType: 'bucket'
+        },
+        {
+          action: 'GetBucketPolicy',
+          principal:
+            'arn:aws:iam::100000000002:role/aws-reserved/sso.amazonaws.com/AWSReservedSSO_AdministratorAccess_0fed56ec5d997fc5',
+          service: 's3',
+          level: 'read',
+          resourceType: 'bucket'
+        },
+        {
+          action: 'ListBucket',
+          principal:
+            'arn:aws:iam::100000000002:role/aws-reserved/sso.amazonaws.com/AWSReservedSSO_AdministratorAccess_0fed56ec5d997fc5',
+          service: 's3',
+          level: 'list',
+          resourceType: 'bucket'
+        }
+      ]
+    }
   }
 ]
 

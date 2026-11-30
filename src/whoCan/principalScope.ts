@@ -82,7 +82,10 @@ export function intersectWithPrincipalScope(
   const principalSet = new Set<string>()
 
   // From resource policy principals: keep if the principal's account is in scopeAccounts,
-  // OR the principal ARN is in scopePrincipals.
+  // OR the principal ARN is in scopePrincipals. Keep them even when their account is also
+  // searched: with a principal index the account search only returns principals whose
+  // identity policies allow the action, and a principal named in the resource policy may
+  // need none. The account search skips principals returned here, so none are tested twice.
   for (const p of resourcePolicyPrincipals) {
     if (isServicePrincipal(p)) {
       if (scopePrincipals.has(p)) {
@@ -90,10 +93,6 @@ export function intersectWithPrincipalScope(
       }
     } else {
       const accountId = splitArnParts(p).accountId
-      if (accountId && accountsResultSet.has(accountId) && !isCloudFrontIdentityArn(p)) {
-        // The IAM account loop covers ordinary principals, but not OAIs.
-        continue
-      }
       if (accountId && scopeAccounts.has(accountId)) {
         principalSet.add(p)
       } else if (scopePrincipals.has(p)) {
