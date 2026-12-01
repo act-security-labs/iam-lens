@@ -243,12 +243,10 @@ export async function createContextKeys(
     const principalAccountId = arnParts.accountId!
     contextKeys['aws:PrincipalAccount'] = arnParts.accountId || ''
 
-    const orgId = await collectClient.getOrgIdForAccount(principalAccountId)
-    if (orgId) {
-      contextKeys['aws:PrincipalOrgId'] = orgId
-
-      const orgStructure = await collectClient.getOrgUnitHierarchyForAccount(principalAccountId)
-      contextKeys['aws:PrincipalOrgPaths'] = makeOrgPaths(orgId, orgStructure)
+    const principalOrg = await orgPlacementForAccount(collectClient, principalAccountId)
+    if (principalOrg) {
+      contextKeys['aws:PrincipalOrgId'] = principalOrg.orgId
+      contextKeys['aws:PrincipalOrgPaths'] = principalOrg.orgPaths
     }
 
     if (options.includePrincipalTags !== false) {
@@ -327,15 +325,13 @@ export async function createContextKeys(
   if (actionSupportsAwsResourceInfoContextKeys(simulationRequest.action)) {
     contextKeys['aws:ResourceAccount'] = simulationRequest.resourceAccount!
 
-    const resourceOrgId = await collectClient.getOrgIdForAccount(simulationRequest.resourceAccount!)
-    if (resourceOrgId) {
-      contextKeys['aws:ResourceOrgID'] = resourceOrgId
-
-      const orgStructure = await collectClient.getOrgUnitHierarchyForAccount(
-        simulationRequest.resourceAccount!
-      )
-
-      contextKeys['aws:ResourceOrgPaths'] = makeOrgPaths(resourceOrgId, orgStructure)
+    const resourceOrg = await orgPlacementForAccount(
+      collectClient,
+      simulationRequest.resourceAccount!
+    )
+    if (resourceOrg) {
+      contextKeys['aws:ResourceOrgID'] = resourceOrg.orgId
+      contextKeys['aws:ResourceOrgPaths'] = resourceOrg.orgPaths
     }
   }
 
@@ -593,6 +589,34 @@ export function serviceSupportsExtraVpcEndpointData(service: string): boolean {
  * @param hierarchy the organizational hierarchy
  * @returns a string array representing the organizational paths
  */
-function makeOrgPaths(orgId: string, hierarchy: string[]): string[] {
+export function makeOrgPaths(orgId: string, hierarchy: string[]): string[] {
   return [`${orgId}/${hierarchy.join('/')}/`]
+}
+
+/**
+ * An account's place in its AWS Organization, as the aws:xxOrgID and aws:xxOrgPaths context key values.
+ */
+export interface OrgPlacement {
+  orgId: string
+  orgPaths: string[]
+}
+
+/**
+ * Get the organization ID and paths iam-lens uses for aws:PrincipalOrgID / aws:PrincipalOrgPaths
+ * and aws:ResourceOrgID / aws:ResourceOrgPaths for an account.
+ *
+ * @param collectClient the IAM collect client
+ * @param accountId the account ID
+ * @returns the account's organization placement, or undefined if the account is in no organization
+ */
+export async function orgPlacementForAccount(
+  collectClient: IamCollectClient,
+  accountId: string
+): Promise<OrgPlacement | undefined> {
+  const orgId = await collectClient.getOrgIdForAccount(accountId)
+  if (!orgId) {
+    return undefined
+  }
+  const hierarchy = await collectClient.getOrgUnitHierarchyForAccount(accountId)
+  return { orgId, orgPaths: makeOrgPaths(orgId, hierarchy) }
 }
