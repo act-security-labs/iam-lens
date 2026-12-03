@@ -1502,6 +1502,59 @@ const simulateIntegrationTest: {
     expected: 'ExplicitlyDenied'
   },
   {
+    name: 'wildcard-only S3 action has no resource tags to escape an RCP deny in discovery mode',
+    data: '1',
+    variant: 'virtualPrincipal',
+    request: {
+      resourceArn: undefined,
+      resourceAccount: undefined,
+      action: 's3:ListAllMyBuckets',
+      principal: 'arn:aws:iam::100000000002:role/TagExemptCaller',
+      customContextKeys: {},
+      simulationMode: 'Discovery'
+    },
+    expected: 'ExplicitlyDenied'
+  },
+  {
+    name: 'wildcard-only KMS action has no resource tags to escape an RCP deny in discovery mode',
+    data: '1',
+    variant: 'virtualPrincipal',
+    request: {
+      resourceArn: undefined,
+      resourceAccount: undefined,
+      action: 'kms:ListKeys',
+      principal: 'arn:aws:iam::100000000002:role/TagExemptCaller',
+      customContextKeys: {},
+      simulationMode: 'Discovery'
+    },
+    expected: 'ExplicitlyDenied'
+  },
+  {
+    name: 'resource action with an unknown ARN keeps its resource tags unknown in discovery mode',
+    data: '1',
+    variant: 'virtualPrincipal',
+    request: {
+      resourceArn: undefined,
+      resourceAccount: '100000000002',
+      action: 's3:GetObject',
+      principal: 'arn:aws:iam::100000000002:role/TagExemptCaller',
+      inlinePolicy: {
+        Version: '2012-10-17',
+        Statement: [
+          {
+            Effect: 'Allow',
+            Action: 's3:GetObject',
+            Resource: '*',
+            Condition: { StringEquals: { 'aws:ResourceTag/exempt': 'true' } }
+          }
+        ]
+      },
+      customContextKeys: {},
+      simulationMode: 'Discovery'
+    },
+    expected: 'Allowed'
+  },
+  {
     name: 'Implicit deny by Permission Boundary',
     data: '1',
     request: {

@@ -564,10 +564,11 @@ async function simulateRequestInternal(
     simulationRequest.customContextKeys
   )
   const principalTagsAreUnknown = variant === 'externalPrincipal' || variant === 'virtualPrincipal'
+  // A wildcard-only action has no resource, so its request carries no resource tags.
   const generatedDiscoveryContextKeyNames = makeGeneratedDiscoveryContextKeyNames(
     simulationRequest,
     contextKeys,
-    resourceTagsAreKnown,
+    resourceTagsAreKnown || actionDetails.isWildcardOnly,
     isS3BucketOrObjectArn(simulationRequest.resourceArn || ''),
     principalTagsAreUnknown,
     sessionTagCapability,

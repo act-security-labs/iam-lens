@@ -68,6 +68,21 @@
           "aws:PrincipalAccount": "300000000003"
         }
       }
+    },
+    {
+      "Sid": "DenyUnlessResourceExempt",
+      "Effect": "Deny",
+      "Principal": "*",
+      "Action": ["s3:ListAllMyBuckets", "kms:ListKeys", "s3:GetObject"],
+      "Resource": ["*"],
+      "Condition": {
+        "StringEquals": {
+          "aws:PrincipalArn": "arn:aws:iam::100000000002:role/TagExemptCaller"
+        },
+        "StringNotEqualsIfExists": {
+          "aws:ResourceTag/exempt": "true"
+        }
+      }
     }
   ]
 }
