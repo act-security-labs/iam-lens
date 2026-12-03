@@ -1530,6 +1530,31 @@ const simulateIntegrationTest: {
     expected: 'ExplicitlyDenied'
   },
   {
+    name: 'wildcard-only action that lists resource tag keys keeps its resource tags unknown in discovery mode',
+    data: '1',
+    variant: 'virtualPrincipal',
+    request: {
+      resourceArn: undefined,
+      resourceAccount: undefined,
+      action: 'kms:CreateKey',
+      principal: 'arn:aws:iam::100000000002:role/TagExemptCaller',
+      inlinePolicy: {
+        Version: '2012-10-17',
+        Statement: [
+          {
+            Effect: 'Allow',
+            Action: 'kms:CreateKey',
+            Resource: '*',
+            Condition: { StringEquals: { 'aws:ResourceTag/exempt': 'true' } }
+          }
+        ]
+      },
+      customContextKeys: {},
+      simulationMode: 'Discovery'
+    },
+    expected: 'Allowed'
+  },
+  {
     name: 'resource action with an unknown ARN keeps its resource tags unknown in discovery mode',
     data: '1',
     variant: 'virtualPrincipal',
