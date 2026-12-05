@@ -1,5 +1,10 @@
 import { equalsIgnoreCase } from '@actsecurity/iam-utils'
-import { iamActionDetails, iamActionExists, iamServiceExists } from '@actsecurity/iam-data'
+import {
+  type Action,
+  iamActionDetails,
+  iamActionExists,
+  iamServiceExists
+} from '@actsecurity/iam-data'
 import { type ValidatedPolicy } from '@actsecurity/iam-policy'
 import {
   anonymousPrincipal,
@@ -567,7 +572,7 @@ async function simulateRequestInternal(
   const generatedDiscoveryContextKeyNames = makeGeneratedDiscoveryContextKeyNames(
     simulationRequest,
     contextKeys,
-    resourceTagsAreKnown,
+    resourceTagsAreKnown || actionRequestCarriesNoResourceTags(actionDetails),
     isS3BucketOrObjectArn(simulationRequest.resourceArn || ''),
     principalTagsAreUnknown,
     sessionTagCapability,
@@ -889,6 +894,24 @@ function makeGeneratedDiscoveryContextKeyNames(
   }
 
   return generatedContextKeyNames
+}
+
+const resourceTagConditionKeyPattern = /^[a-z0-9-]+:resourcetag\//i
+
+/**
+ * Checks whether every request for an action is known to carry no resource tags.
+ *
+ * A wildcard-only action has no resource whose tags could be sent. An action that still lists a
+ * resource-tag condition key, such as one that creates a tagged resource, can carry them.
+ *
+ * @param actionDetails IAM metadata for the requested action
+ * @returns true when the action is wildcard-only and lists no resource-tag condition key
+ */
+function actionRequestCarriesNoResourceTags(actionDetails: Action): boolean {
+  return (
+    actionDetails.isWildcardOnly &&
+    !actionDetails.conditionKeys.some((key) => resourceTagConditionKeyPattern.test(key))
+  )
 }
 
 /**
