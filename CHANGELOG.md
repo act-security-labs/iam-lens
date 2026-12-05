@@ -1,3 +1,5 @@
+## [0.1.209](https://github.com/act-security-labs/iam-lens/compare/v0.1.208...v0.1.209) (2026-12-05)
+
 ## [0.1.208](https://github.com/act-security-labs/iam-lens/compare/v0.1.207...v0.1.208) (2026-11-30)
 
 
