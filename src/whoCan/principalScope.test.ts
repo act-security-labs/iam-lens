@@ -306,6 +306,49 @@ describe('intersectWithPrincipalScope', () => {
     expect(result.principals).not.toContain('ec2.amazonaws.com')
   })
 
+  it('should keep every service principal from resource policy when the scope includes service principals', () => {
+    //Given two service principals and a role in resource policy principals, and a scope with only servicePrincipals
+    const rpPrincipals = [
+      'logs.amazonaws.com',
+      'delivery.logs.amazonaws.com',
+      'arn:aws:iam::111111111111:role/RoleA'
+    ]
+
+    //When we intersect with scopeServicePrincipals true
+    const result = intersectWithPrincipalScope([], rpPrincipals, false, new Set(), new Set(), true)
+
+    //Then both service principals are kept and the role is not
+    expect(result.principals.sort()).toEqual(['delivery.logs.amazonaws.com', 'logs.amazonaws.com'])
+  })
+
+  it('should add no service principal for a wildcard resource policy when the scope includes service principals', () => {
+    //Given a resource policy that names no principal but allows all accounts
+    //When we intersect with scopeServicePrincipals true
+    const result = intersectWithPrincipalScope([], [], true, new Set(), new Set(), true)
+
+    //Then no principal is added
+    expect(result.principals).toEqual([])
+  })
+
+  it('should keep a service principal once when the scope both lists it and includes service principals', () => {
+    //Given a service principal in resource policy principals and in scope principals
+    const rpPrincipals = ['lambda.amazonaws.com']
+    const scopePrincipals = new Set(['lambda.amazonaws.com'])
+
+    //When we intersect with scopeServicePrincipals true
+    const result = intersectWithPrincipalScope(
+      [],
+      rpPrincipals,
+      false,
+      new Set(),
+      scopePrincipals,
+      true
+    )
+
+    //Then the service principal appears once
+    expect(result.principals).toEqual(['lambda.amazonaws.com'])
+  })
+
   it('should include service principals from scope when allAccountsChecked is true', () => {
     //Given a service principal in scope principals and allAccountsChecked
     const scopePrincipals = new Set(['lambda.amazonaws.com'])
