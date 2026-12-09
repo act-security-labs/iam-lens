@@ -61,6 +61,7 @@ export async function resolvePrincipalScope(
  * @param resourcePolicyCheckAllAccounts Whether the resource policy implies all accounts should be checked.
  * @param scopeAccounts Account IDs from the resolved principal scope.
  * @param suggestedPrincipals Principal ARNs from the resolved principal scope.
+ * @param scopeServicePrincipals Whether the scope includes every service principal the resource policy names.
  * @returns The intersected accounts and principals to search.
  */
 export function intersectWithPrincipalScope(
@@ -68,7 +69,8 @@ export function intersectWithPrincipalScope(
   resourcePolicyPrincipals: string[],
   resourcePolicyCheckAllAccounts: boolean,
   scopeAccounts: Set<string>,
-  scopePrincipals: Set<string>
+  scopePrincipals: Set<string>,
+  scopeServicePrincipals = false
 ): { accounts: string[]; principals: string[] } {
   // Accounts: intersection of resource policy accounts and scope accounts
   const rpAccountSet = new Set(resourcePolicyAccounts)
@@ -82,13 +84,14 @@ export function intersectWithPrincipalScope(
   const principalSet = new Set<string>()
 
   // From resource policy principals: keep if the principal's account is in scopeAccounts,
-  // OR the principal ARN is in scopePrincipals. Keep them even when their account is also
+  // OR the principal ARN is in scopePrincipals. A service principal is also kept when the
+  // scope includes every service principal the policy names. Keep them even when their account is also
   // searched: with a principal index the account search only returns principals whose
   // identity policies allow the action, and a principal named in the resource policy may
   // need none. The account search skips principals returned here, so none are tested twice.
   for (const p of resourcePolicyPrincipals) {
     if (isServicePrincipal(p)) {
-      if (scopePrincipals.has(p)) {
+      if (scopeServicePrincipals || scopePrincipals.has(p)) {
         principalSet.add(p)
       }
     } else {

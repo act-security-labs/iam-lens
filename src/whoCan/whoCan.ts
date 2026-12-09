@@ -61,6 +61,14 @@ export interface WhoCanPrincipalScope {
   anonymous?: boolean
 
   /**
+   * Whether to test every AWS service principal the resource policy names, such as
+   * `logs.amazonaws.com` and `delivery.logs.amazonaws.com`, without listing them in
+   * `principals`. Only services the policy names are tested: a wildcard `Principal`
+   * adds none. Defaults to false when a principal scope is supplied.
+   */
+  servicePrincipals?: boolean
+
+  /**
    * Account IDs — test all principals in these accounts.
    **/
   accounts?: string[]
