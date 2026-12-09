@@ -18,6 +18,12 @@ For library callers, a supplied `principalScope` includes unsigned access only w
 
 Anonymous simulations participate in `simulationCount`, optional grant details, and optional deny details (which also use `"principal": "anonymous"`).
 
+## AWS Service Principals in a Principal Scope
+
+A supplied `principalScope` tests a service principal the resource policy names only when the scope lists that exact name in `principals`. One service can appear under several names (`logs.amazonaws.com`, `delivery.logs.amazonaws.com`), so a caller that wants every service the policy names, without reading the policy first, sets `servicePrincipals: true`.
+
+`servicePrincipals: true` adds only the service principals the resource policy names. A wildcard `Principal` adds none, which matches the results of a request without a scope.
+
 ## Conditional Access Output
 
 Allowed results may include a `conditions` field when access depends on request-context values. This field is a structured expression from `iam-simulate` that describes the conditions under which the principal is allowed. Unconditional allows omit `conditions`.

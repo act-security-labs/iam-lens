@@ -212,6 +212,50 @@ const whoCanIntegrationTests: WhoCanIntegrationTest[] = [
     }
   },
   {
+    name: 'service principal named in a bucket policy is excluded by a scope that does not list it',
+    data: '2',
+    request: {
+      resource: 'arn:aws:s3:::service-sourceaccount-bucket/example.txt',
+      resourceAccount: '400000000002',
+      actions: ['s3:PutObject'],
+      principalScope: { accounts: ['400000000002'] }
+    },
+    expected: { who: [] }
+  },
+  {
+    name: 'service principal named in a bucket policy is included by a scope with servicePrincipals',
+    data: '2',
+    request: {
+      resource: 'arn:aws:s3:::service-sourceaccount-bucket/example.txt',
+      resourceAccount: '400000000002',
+      actions: ['s3:PutObject'],
+      principalScope: { servicePrincipals: true }
+    },
+    expected: {
+      who: [
+        {
+          action: 'PutObject',
+          principal: 'lambda.amazonaws.com',
+          service: 's3',
+          level: 'write',
+          resourceType: 'object',
+          conditions: conditionExpression(
+            'StringEquals',
+            'aws:SourceAccount',
+            ['400000000001'],
+            resourceAllowSource('AllowLambdaFromDifferentSourceAccount')
+          ),
+          ignoredConditions: ignoredAllowCondition(
+            'resource',
+            'StringEquals',
+            'aws:SourceAccount',
+            ['400000000001']
+          )
+        }
+      ]
+    }
+  },
+  {
     name: 'CloudFront OAC whoCan grant returns the service principal not an OAI',
     data: '3',
     request: {
