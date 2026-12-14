@@ -66,7 +66,7 @@ export interface WhoCanPrincipalScope {
    * `principals`. Only services the policy names are tested: a wildcard `Principal`
    * adds none. Defaults to false when a principal scope is supplied.
    */
-  servicePrincipals?: boolean
+  allDiscoveredServicePrincipals?: boolean
 
   /**
    * Account IDs — test all principals in these accounts.

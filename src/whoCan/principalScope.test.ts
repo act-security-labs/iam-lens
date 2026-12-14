@@ -307,7 +307,7 @@ describe('intersectWithPrincipalScope', () => {
   })
 
   it('should keep every service principal from resource policy when the scope includes service principals', () => {
-    //Given two service principals and a role in resource policy principals, and a scope with only servicePrincipals
+    //Given two service principals and a role in resource policy principals, and a scope with only allDiscoveredServicePrincipals
     const rpPrincipals = [
       'logs.amazonaws.com',
       'delivery.logs.amazonaws.com',

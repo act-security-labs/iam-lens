@@ -223,13 +223,13 @@ const whoCanIntegrationTests: WhoCanIntegrationTest[] = [
     expected: { who: [] }
   },
   {
-    name: 'service principal named in a bucket policy is included by a scope with servicePrincipals',
+    name: 'service principal named in a bucket policy is included by a scope with allDiscoveredServicePrincipals',
     data: '2',
     request: {
       resource: 'arn:aws:s3:::service-sourceaccount-bucket/example.txt',
       resourceAccount: '400000000002',
       actions: ['s3:PutObject'],
-      principalScope: { servicePrincipals: true }
+      principalScope: { allDiscoveredServicePrincipals: true }
     },
     expected: {
       who: [

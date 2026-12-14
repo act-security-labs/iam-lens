@@ -20,9 +20,9 @@ Anonymous simulations participate in `simulationCount`, optional grant details, 
 
 ## AWS Service Principals in a Principal Scope
 
-A supplied `principalScope` tests a service principal the resource policy names only when the scope lists that exact name in `principals`. One service can appear under several names (`logs.amazonaws.com`, `delivery.logs.amazonaws.com`), so a caller that wants every service the policy names, without reading the policy first, sets `servicePrincipals: true`.
+A supplied `principalScope` tests a service principal the resource policy names only when the scope lists that exact name in `principals`. One service can appear under several names (`logs.amazonaws.com`, `delivery.logs.amazonaws.com`), so a caller that wants every service the policy names, without reading the policy first, sets `allDiscoveredServicePrincipals: true`.
 
-`servicePrincipals: true` adds only the service principals the resource policy names. A wildcard `Principal` adds none, which matches the results of a request without a scope.
+`allDiscoveredServicePrincipals: true` adds only the service principals the resource policy names. A wildcard `Principal` adds none, which matches the results of a request without a scope.
 
 ## Conditional Access Output
 

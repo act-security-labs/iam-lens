@@ -1039,7 +1039,7 @@ export class WhoCanProcessor {
         accountsToCheck.allAccounts,
         resolved.accounts,
         resolved.principals,
-        request.principalScope.servicePrincipals === true
+        request.principalScope.allDiscoveredServicePrincipals === true
       )
       accountsForSearch = intersection.accounts
       principalsForSearch = isFoundationModel
