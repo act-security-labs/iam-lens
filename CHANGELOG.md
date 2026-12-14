@@ -1,3 +1,10 @@
+## [0.1.211](https://github.com/act-security-labs/iam-lens/compare/v0.1.210...v0.1.211) (2026-12-14)
+
+
+### Features
+
+* **whoCan:** let a principal scope include the service principals a resource policy names ([#274](https://github.com/act-security-labs/iam-lens/issues/274)) ([405089b](https://github.com/act-security-labs/iam-lens/commit/405089b14fbee456e178bd78cd02474cd7605c2e))
+
 ## [0.1.210](https://github.com/act-security-labs/iam-lens/compare/v0.1.209...v0.1.210) (2026-12-12)
 
 ## [0.1.209](https://github.com/act-security-labs/iam-lens/compare/v0.1.208...v0.1.209) (2026-12-05)
