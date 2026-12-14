@@ -314,7 +314,7 @@ describe('intersectWithPrincipalScope', () => {
       'arn:aws:iam::111111111111:role/RoleA'
     ]
 
-    //When we intersect with scopeServicePrincipals true
+    //When we intersect with allDiscoveredServicePrincipals true
     const result = intersectWithPrincipalScope([], rpPrincipals, false, new Set(), new Set(), true)
 
     //Then both service principals are kept and the role is not
@@ -323,7 +323,7 @@ describe('intersectWithPrincipalScope', () => {
 
   it('should add no service principal for a wildcard resource policy when the scope includes service principals', () => {
     //Given a resource policy that names no principal but allows all accounts
-    //When we intersect with scopeServicePrincipals true
+    //When we intersect with allDiscoveredServicePrincipals true
     const result = intersectWithPrincipalScope([], [], true, new Set(), new Set(), true)
 
     //Then no principal is added
@@ -335,7 +335,7 @@ describe('intersectWithPrincipalScope', () => {
     const rpPrincipals = ['lambda.amazonaws.com']
     const scopePrincipals = new Set(['lambda.amazonaws.com'])
 
-    //When we intersect with scopeServicePrincipals true
+    //When we intersect with allDiscoveredServicePrincipals true
     const result = intersectWithPrincipalScope(
       [],
       rpPrincipals,
