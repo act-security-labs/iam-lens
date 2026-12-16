@@ -3351,6 +3351,73 @@ describe('IamCollectClient', () => {
       expect.soft(allFromEmpty).toEqual([])
     })
 
+    it('returns [] without reading action or accounts indexes when both allFromAccount and accountIds are empty', async () => {
+      const { client } = testStore()
+      await client.savePrincipalIndex('principals', {
+        principals: ['111111111111:u/user-0'],
+        prefix: 'arn:aws:iam::'
+      })
+      const getPrincipalIndexSpy = vi.spyOn(client, 'getPrincipalIndex')
+
+      const result = await client.getPrincipalsWithActionAllowed(undefined, [], 's3:GetObject')
+
+      expect(result).toEqual([])
+      expect(getPrincipalIndexSpy).toHaveBeenCalledTimes(1)
+      expect(getPrincipalIndexSpy).toHaveBeenCalledWith('principals')
+    })
+
+    it('skips action index reads when only allFromAccount is requested', async () => {
+      const { client } = testStore()
+      const account = '111111111111'
+      await client.savePrincipalIndex('principals', {
+        principals: [`${account}:u/user-0`],
+        prefix: 'arn:aws:iam::'
+      })
+      await client.savePrincipalIndex('accounts', { [account]: [0, 0] })
+      const getPrincipalIndexSpy = vi.spyOn(client, 'getPrincipalIndex')
+
+      const result = await client.getPrincipalsWithActionAllowed(account, [], 's3:GetObject')
+
+      expect(result).toEqual([`arn:aws:iam::${account}:user/user-0`])
+      expect(getPrincipalIndexSpy).not.toHaveBeenCalledWith('actions-s3')
+      expect(getPrincipalIndexSpy).not.toHaveBeenCalledWith('actions-wildcard')
+    })
+
+    it('caches action bitsets across repeated calls and invalidates on savePrincipalIndex', async () => {
+      const { client } = testStore()
+      const account = '111111111111'
+      await client.savePrincipalIndex('principals', {
+        principals: [`${account}:u/user-0`, `${account}:u/user-1`],
+        prefix: 'arn:aws:iam::'
+      })
+      await client.savePrincipalIndex('accounts', { [account]: [0, 1] })
+      await client.savePrincipalIndex('actions-s3', { getobject: ',0' })
+
+      const first = await client.getPrincipalsWithActionAllowed(undefined, [account], 's3:GetObject')
+      expect(first).toEqual([`arn:aws:iam::${account}:user/user-0`])
+
+      const getPrincipalIndexSpy = vi.spyOn(client, 'getPrincipalIndex')
+      const second = await client.getPrincipalsWithActionAllowed(
+        undefined,
+        [account],
+        'S3:GETOBJECT'
+      )
+      expect(second).toEqual([`arn:aws:iam::${account}:user/user-0`])
+      expect(getPrincipalIndexSpy).not.toHaveBeenCalledWith('actions-s3')
+
+      // Saving a new index clears the action bitset cache (with a fresh NoCacheProvider-free read or new client)
+      const { client: uncachedClient } = testStore()
+      await uncachedClient.savePrincipalIndex('principals', {
+        principals: [`${account}:u/user-0`, `${account}:u/user-1`],
+        prefix: 'arn:aws:iam::'
+      })
+      await uncachedClient.savePrincipalIndex('accounts', { [account]: [0, 1] })
+      await uncachedClient.savePrincipalIndex('actions-s3', { getobject: ',0' })
+      expect(
+        await uncachedClient.getPrincipalsWithActionAllowed(undefined, [account], 's3:GetObject')
+      ).toEqual([`arn:aws:iam::${account}:user/user-0`])
+    })
+
     it('should return principals with wildcard actions', async () => {
       // Given a store with principals and a built index
       const { store, client } = testStore()

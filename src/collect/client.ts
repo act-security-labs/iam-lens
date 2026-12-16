@@ -236,11 +236,16 @@ export class NoCacheProvider implements CacheProvider {
   }
 }
 
+const DECODED_BITSET_CACHE_MAX = 16384
+const ACTION_BITSET_CACHE_MAX = 4096
+
 /**
  * A client for simplifying access to the IAM collect data store.
  */
 export class IamCollectClient {
   private cacheProvider: CacheProvider
+  private readonly decodedBitSetCache = new Map<string, BitSetInstance>()
+  private readonly actionBitSetCache = new Map<string, BitSetInstance>()
 
   /**
    * Creates a new instance of the IamCollectClient.
@@ -1558,6 +1563,8 @@ export class IamCollectClient {
     const base64String = compressedBuffer.toString('base64')
 
     await this.storageClient.saveIndex(indexName, base64String, currentLockId)
+    this.decodedBitSetCache.clear()
+    this.actionBitSetCache.clear()
   }
 
   async getPrincipalIndex(
@@ -1607,25 +1614,41 @@ export class IamCollectClient {
    * @param action The action to check.
    * @returns A list of principals that may have permission to perform the action, or undefined if the data is not available.
    */
-  async getPrincipalsWithActionAllowed(
-    allFromAccount: string | undefined,
-    accountIds: string[],
-    action: string
-  ): Promise<string[] | undefined> {
-    const principals = (await this.getPrincipalIndex('principals')) as
-      Pick<IamActionCache, 'principals' | 'prefix'> | undefined
-    if (!principals) {
-      return undefined
+  private decodePrincipalIndexBitSet(encoded: Parameters<typeof decodeBitSet>[0]): BitSetInstance {
+    if (typeof encoded !== 'string') {
+      return decodeBitSet(encoded)
     }
-    const principalBitSets: any[] = []
+    const cached = this.decodedBitSetCache.get(encoded)
+    if (cached !== undefined) {
+      return cached
+    }
+    const decoded = decodeBitSet(encoded)
+    if (this.decodedBitSetCache.size >= DECODED_BITSET_CACHE_MAX) {
+      const oldestKey = this.decodedBitSetCache.keys().next().value
+      if (oldestKey !== undefined) {
+        this.decodedBitSetCache.delete(oldestKey)
+      }
+    }
+    this.decodedBitSetCache.set(encoded, decoded)
+    return decoded
+  }
+
+  private async getActionBitSet(action: string): Promise<BitSetInstance> {
+    const normalizedAction = action.toLowerCase()
+    const cached = this.actionBitSetCache.get(normalizedAction)
+    if (cached !== undefined) {
+      return cached
+    }
+
+    const principalBitSets: Array<Parameters<typeof decodeBitSet>[0]> = []
 
     const wildcardIndex = (await this.getPrincipalIndex(
       'actions-wildcard'
     )) as IamActionCache['action'][string]
 
-    const [service, serviceAction] = action.toLowerCase().split(':')
+    const [service, serviceAction] = normalizedAction.split(':')
 
-    //Global wildcards match
+    // Global wildcards match
     if (wildcardIndex?.['*']) {
       principalBitSets.push(wildcardIndex['*'])
     }
@@ -1642,7 +1665,7 @@ export class IamCollectClient {
       }
     }
 
-    const notActionIndex = (await this.getPrincipalIndex(`not-actions`)) as
+    const notActionIndex = (await this.getPrincipalIndex('not-actions')) as
       IamActionCache['notAction'] | undefined
 
     if (notActionIndex) {
@@ -1662,9 +1685,34 @@ export class IamCollectClient {
     }
 
     const actionBitset = principalBitSets.reduce(
-      (acc, bs) => acc.or(decodeBitSet(bs)),
+      (acc, bs) => acc.or(this.decodePrincipalIndexBitSet(bs)),
       new BitSet()
     )
+
+    if (this.actionBitSetCache.size >= ACTION_BITSET_CACHE_MAX) {
+      const oldestKey = this.actionBitSetCache.keys().next().value
+      if (oldestKey !== undefined) {
+        this.actionBitSetCache.delete(oldestKey)
+      }
+    }
+    this.actionBitSetCache.set(normalizedAction, actionBitset)
+    return actionBitset
+  }
+
+  async getPrincipalsWithActionAllowed(
+    allFromAccount: string | undefined,
+    accountIds: string[],
+    action: string
+  ): Promise<string[] | undefined> {
+    const principals = (await this.getPrincipalIndex('principals')) as
+      Pick<IamActionCache, 'principals' | 'prefix'> | undefined
+    if (!principals) {
+      return undefined
+    }
+
+    if (allFromAccount === undefined && accountIds.length === 0) {
+      return []
+    }
 
     const accountsIndex = (await this.getPrincipalIndex('accounts')) as
       IamActionCache['accounts'] | undefined
@@ -1673,23 +1721,35 @@ export class IamCollectClient {
       throw new Error('Accounts index not found in principal index')
     }
 
-    const accountBitset = accountIds.reduce((acc, accountId) => {
-      const bs = accountsIndex[accountId]
-      if (bs) {
-        return acc.or(decodeBitSet(bs))
-      }
-      return acc
-    }, new BitSet())
-
-    let finalBitset = accountBitset.and(actionBitset)
+    let finalBitset: BitSetInstance
+    if (accountIds.length > 0) {
+      const actionBitset = await this.getActionBitSet(action)
+      const accountBitset =
+        accountIds.length === 1
+          ? accountsIndex[accountIds[0]]
+            ? this.decodePrincipalIndexBitSet(accountsIndex[accountIds[0]] as Parameters<typeof decodeBitSet>[0])
+            : new BitSet()
+          : accountIds.reduce((acc, accountId) => {
+              const bs = accountsIndex[accountId]
+              if (bs) {
+                return acc.or(this.decodePrincipalIndexBitSet(bs as Parameters<typeof decodeBitSet>[0]))
+              }
+              return acc
+            }, new BitSet())
+      finalBitset = accountBitset.and(actionBitset)
+    } else {
+      finalBitset = new BitSet()
+    }
 
     if (allFromAccount && accountsIndex[allFromAccount]) {
-      finalBitset = finalBitset.or(decodeBitSet(accountsIndex[allFromAccount]))
+      finalBitset = finalBitset.or(
+        this.decodePrincipalIndexBitSet(accountsIndex[allFromAccount] as Parameters<typeof decodeBitSet>[0])
+      )
     }
 
     return finalBitset
       .toArray()
-      .map((i) => decompressPrincipalString(principals.principals[i]!, principals.prefix))
+      .map((i: number) => decompressPrincipalString(principals.principals[i]!, principals.prefix))
   }
 
   async listResources(
