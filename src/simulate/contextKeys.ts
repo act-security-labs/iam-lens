@@ -1,5 +1,6 @@
 import { equalsIgnoreCase } from '@actsecurity/iam-utils'
 import { iamActionDetails, iamActionExists, iamResourceTypeDetails } from '@actsecurity/iam-data'
+import { authorizedResourcesForRequest } from '@actsecurity/iam-simulate'
 import {
   actionSupportsAwsResourceInfoContextKeys,
   bucketArn,
@@ -92,6 +93,59 @@ export const RESOURCE_TAG_KEY_PATTERNS = {
 const serviceResourceTagKeyPrefix = /^(?!aws:)[a-z0-9-]+:resourcetag\//i
 const qualifiedLambdaFunctionArnPattern =
   /^(arn:[^:*?]+:lambda:[^:*?]+:[^:*?]+:function:[^:*?]+):[^:/]+$/i
+
+/**
+ * Create the context keys that carry a resource's tags.
+ *
+ * @param action the request action
+ * @param tags the tags of the resource
+ * @param isBucket whether the tags are those of an S3 bucket
+ * @returns the global, service-specific, and bucket tag keys
+ */
+async function resourceTagContextKeys(
+  action: string,
+  tags: Record<string, string>,
+  isBucket: boolean
+): Promise<ContextKeys> {
+  const prefixes = [
+    'aws:ResourceTag/',
+    ...(isBucket ? ['s3:BucketTag/'] : []),
+    ...(await serviceResourceTagKeyPrefixes(action))
+  ]
+  return Object.fromEntries(
+    Object.entries(tags).flatMap(([key, value]) =>
+      prefixes.map((prefix) => [`${prefix}${key}`, value])
+    )
+  )
+}
+
+/**
+ * Get the tag context of every resource AWS can authorize a request on.
+ *
+ * @param collectClient the IAM collect client to read tags from
+ * @param action the request action
+ * @param resourceArn the ARN of the resource being accessed
+ * @param resourceAccount the account that owns the resource
+ * @returns the context keys by ARN, without the resources that have no tags
+ */
+export async function authorizedResourceTagContext(
+  collectClient: IamCollectClient,
+  action: string,
+  resourceArn: string,
+  resourceAccount: string
+): Promise<Record<string, ContextKeys>> {
+  const arns = new Set(
+    authorizedResourcesForRequest(action, resourceArn).map((resource) => resource.resourceArn)
+  )
+  const contextByArn: Record<string, ContextKeys> = {}
+  for (const arn of arns) {
+    const { tags } = await collectClient.getTagsForResource(arn, resourceAccount)
+    if (Object.keys(tags).length > 0) {
+      contextByArn[arn] = await resourceTagContextKeys(action, tags, false)
+    }
+  }
+  return contextByArn
+}
 
 /**
  * Find the collected resource whose tags apply to a request.
@@ -355,16 +409,10 @@ export async function createContextKeys(
     resourceTagsAreKnown = collected.present
   }
   if (resourceTags != null) {
-    const serviceTagKeyPrefixes = await serviceResourceTagKeyPrefixes(simulationRequest.action)
-    for (const [key, value] of Object.entries(resourceTags)) {
-      contextKeys[`aws:ResourceTag/${key}`] = value
-      if (isBucket) {
-        contextKeys[`s3:BucketTag/${key}`] = value
-      }
-      for (const prefix of serviceTagKeyPrefixes) {
-        contextKeys[`${prefix}${key}`] = value
-      }
-    }
+    Object.assign(
+      contextKeys,
+      await resourceTagContextKeys(simulationRequest.action, resourceTags, isBucket)
+    )
   }
 
   //Service Principal context keys

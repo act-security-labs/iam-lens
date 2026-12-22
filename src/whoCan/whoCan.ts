@@ -163,7 +163,8 @@ export interface ResourceAccessRequest {
 
 /**
  * Represents a resource pattern that is allowed for a principal, used when wildcards
- * are in the simulation request.
+ * are in the simulation request, or when AWS authorizes the action on other resources than the
+ * requested one, such as the paths above an SSM parameter for `ssm:GetParametersByPath`.
  */
 export interface WhoCanAllowedResourcePattern {
   /**
@@ -239,6 +240,8 @@ export interface WhoCanAllowed {
   /**
    * If there are multiple "allowed" patterns for a single principal because of wildcards
    * in the simulation request, this array will contain the different resource patterns that allow access.
+   * For `ssm:GetParametersByPath` on a parameter, it contains the path that allows access, or one
+   * path for each distinct condition.
    */
   allowedPatterns?: WhoCanAllowedResourcePattern[]
 
@@ -283,7 +286,8 @@ export interface SingleWhoCanDenyDetail extends BaseWhoCanDenyDetail {
 }
 
 /**
- * Denial details for a wildcard resource request that may have matched multiple patterns.
+ * Denial details for a wildcard resource request that may have matched multiple patterns, or for
+ * an action AWS authorizes on several other resources, such as the paths above an SSM parameter.
  */
 export interface WildcardWhoCanDenyDetail extends BaseWhoCanDenyDetail {
   type: 'wildcard'

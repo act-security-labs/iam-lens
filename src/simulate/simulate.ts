@@ -41,6 +41,7 @@ import { AssumeRoleActions } from '../utils/sts.js'
 import {
   CONTEXT_KEYS,
   anonymousKnownAbsentContextKeyNames,
+  authorizedResourceTagContext,
   type ContextKeys,
   contextValue,
   createContextKeys,
@@ -94,6 +95,13 @@ export interface SimulationRequest {
    * For S3 bucket or object requests, these are the bucket's tags.
    */
   resourceTags?: Record<string, string> | null
+
+  /**
+   * Whether to ask if the resource can be accessed through any resource AWS authorizes the action
+   * on, instead of evaluating `resourceArn` itself. For example, `ssm:GetParametersByPath` on a
+   * parameter is evaluated on every path above it. Defaults to false, which evaluates the exact ARN.
+   */
+  expandAuthorizedResources?: boolean
 
   /**
    * The simulation mode to use for the request.
@@ -587,7 +595,17 @@ async function simulateRequestInternal(
 
   const result = await runSimulation(simulation, {
     simulationMode: simulationRequest.simulationMode,
-    discoveryContextKeyConstraints
+    discoveryContextKeyConstraints,
+    ...(simulationRequest.expandAuthorizedResources &&
+      simulationRequest.resourceArn && {
+        expandAuthorizedResources: true,
+        authorizedResourceContext: await authorizedResourceTagContext(
+          collectClient,
+          simulationRequest.action,
+          simulationRequest.resourceArn,
+          simulationRequest.resourceAccount
+        )
+      })
   })
   return { request, result }
 }
