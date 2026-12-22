@@ -57,6 +57,14 @@ Example output snippet:
 }
 ```
 
+## Reading SSM Parameters By Path
+
+AWS authorizes `ssm:GetParametersByPath` on the requested path, not on the parameters it returns. For this action on a parameter ARN, `who-can` checks every path above the parameter, such as `/`, `/db` and `/db/` for `/db/password`. A principal is allowed when any path is allowed.
+
+`allowedPatterns` contains the shortest path that allows access without conditions. If every allowed path has conditions, it contains one path for each distinct condition. Denial details list every path.
+
+A path such as `parameter/db` has the same ARN as a parameter named `/db`, and `who-can` reads it as the parameter. To check who can list one exact path, use `simulate`, which always evaluates the ARN you give it.
+
 ## Options
 
 | Flag                            | Description                                                                                                                                                                                                            |
