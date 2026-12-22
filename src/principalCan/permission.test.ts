@@ -1689,6 +1689,9 @@ const subtractTests: {
           },
           BoolIfExists: {
             'aws:PrincipalIsAWSService': ['true']
+          },
+          Null: {
+            'aws:PrincipalIsAWSService': ['false']
           }
         }
       }
@@ -2972,6 +2975,9 @@ const subtractTests: {
         conditions: {
           BoolIfExists: {
             'aws:principalisawsservice': ['true']
+          },
+          Null: {
+            'aws:principalisawsservice': ['false']
           }
         }
       },
@@ -3094,9 +3100,11 @@ const subtractTests: {
         action: 'sts:AssumeRole',
         resource: ['arn:aws:iam::100000000002:role/EC2Admin'],
         conditions: {
-          //TODO: This should be Bool, not BoolIfExists
           BoolIfExists: {
             'aws:PrincipalIsAWSService': ['true']
+          },
+          Null: {
+            'aws:PrincipalIsAWSService': ['false']
           }
         }
       }
@@ -3928,7 +3936,18 @@ const invertConditionsTests: {
       IpAddressIfExists: { 'aws:SourceIp': ['10.0.0.0/8'] }
     },
     expected: {
-      notipaddressifexists: { 'aws:sourceip': ['10.0.0.0/8'] }
+      notipaddressifexists: { 'aws:sourceip': ['10.0.0.0/8'] },
+      null: { 'aws:sourceip': ['false'] }
+    }
+  },
+  {
+    name: 'invert StringNotEqualsIfExists - requires the key',
+    initial: {
+      StringNotEqualsIfExists: { 'aws:PrincipalOrgID': ['o-11111111'] }
+    },
+    expected: {
+      stringequalsifexists: { 'aws:principalorgid': ['o-11111111'] },
+      null: { 'aws:principalorgid': ['false'] }
     }
   },
   {
@@ -4729,6 +4748,9 @@ const applyDenyConditionsToAllowTests: {
         conditions: {
           boolifexists: {
             'aws:principalisawsservice': ['true']
+          },
+          null: {
+            'aws:principalisawsservice': ['false']
           }
         }
       }
@@ -5034,7 +5056,7 @@ const applyDenyConditionsToAllowTests: {
 
   // IfExists suffix tests
   {
-    name: 'Apply deny with StringEqualsIfExists condition preserves IfExists',
+    name: 'Apply deny with StringEqualsIfExists condition requires the key',
     allow: {
       effect: 'Allow',
       action: 'kms:Decrypt',
@@ -5058,6 +5080,9 @@ const applyDenyConditionsToAllowTests: {
         conditions: {
           stringnotequalsifexists: {
             'kms:viaservice': ['s3.us-east-1.amazonaws.com']
+          },
+          null: {
+            'kms:viaservice': ['false']
           }
         }
       }

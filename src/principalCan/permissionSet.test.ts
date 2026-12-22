@@ -764,6 +764,9 @@ const subtractTests: {
           },
           BoolIfExists: {
             'aws:PrincipalIsAWSService': ['true']
+          },
+          Null: {
+            'aws:PrincipalIsAWSService': ['false']
           }
         }
       },
@@ -797,7 +800,8 @@ const subtractTests: {
         resource: ['arn:aws:iam::123456789012:role/MyRole'],
         conditions: {
           Null: {
-            'aws:AssumedRoot': ['false']
+            'aws:AssumedRoot': ['false'],
+            'aws:PrincipalIsAWSService': ['false']
           },
           BoolIfExists: {
             'aws:PrincipalIsAWSService': ['true']

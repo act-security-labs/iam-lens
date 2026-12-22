@@ -1553,7 +1553,8 @@ const invertedSetOperatorMap: Record<string, string> = {
 
 /**
  * Invert a set of IAM condition clauses for Deny → allow inversion.
- * Preserves ForAllValues:/ForAnyValue: prefixes and IfExists suffixes.
+ * Swaps ForAllValues:/ForAnyValue: prefixes and preserves IfExists suffixes. Without a prefix, IfExists
+ * is combined with a Null condition that requires the key.
  *
  * @param conds the condition clauses to invert
  * @return a new set of inverted conditions
@@ -1579,6 +1580,11 @@ export function invertConditions(
         )
       } else {
         inverted[invertedOp][key] = Array.from(vals)
+      }
+      // A Deny with IfExists also matches a request without the key, so the inverse must require it.
+      // ForAllValues and ForAnyValue already swap how they treat an absent key.
+      if (hasIfExists && !setOperator) {
+        inverted['null'] = { ...inverted['null'], [key]: ['false'] }
       }
     }
   }
