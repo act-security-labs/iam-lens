@@ -39,6 +39,10 @@
     "accountId": "200000000002",
     "region": "us-west-2"
   },
+  "who-can-ou": {
+    "accountId": "200000000002",
+    "region": "us-west-2"
+  },
   "who-can-principal": {
     "accountId": "200000000002",
     "region": "us-west-2"
