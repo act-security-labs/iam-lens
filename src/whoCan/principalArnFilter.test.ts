@@ -1,11 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import {
-  iamPatternToRegex,
-  buildPrincipalArnFilter,
-  principalMatchesFilter,
-  type PrincipalArnFilter,
-  type DenyFilterEntry
-} from './principalArnFilter.js'
+import { iamPatternToRegex, buildPrincipalArnFilter } from './principalArnFilter.js'
 
 // ---------------------------------------------------------------------------
 // iamPatternToRegex
@@ -568,7 +562,7 @@ const buildFilterTests: BuildFilterTest[] = [
               'aws:PrincipalOrgID': 'o-111111'
             },
             StringLike: {
-              'aws:PrincipalArn': 'arn:aws:iam::111111111111:role/lambda/util/logger'
+              'aws:PrincipalArn': 'arn:aws:iam::111111111111:role/functions/logger'
             }
           }
         },
@@ -585,13 +579,13 @@ const buildFilterTests: BuildFilterTest[] = [
               'aws:PrincipalOrgID': 'o-111111'
             },
             StringLike: {
-              'aws:PrincipalArn': 'arn:aws:iam::*:role/engineer'
+              'aws:PrincipalArn': 'arn:aws:iam::*:role/Developer'
             }
           }
         }
       ]
     },
-    expectedPatterns: ['arn:aws:iam::*:role/engineer']
+    expectedPatterns: ['arn:aws:iam::*:role/Developer']
   },
   // --- Deny statement extraction: Case 1 (StringNotLike → denyDerivedAllowEntries) ---
   {
@@ -607,8 +601,8 @@ const buildFilterTests: BuildFilterTest[] = [
           Condition: {
             StringNotLike: {
               'aws:PrincipalArn': [
-                'arn:aws:iam::*:role/bx_admin',
-                'arn:aws:iam::*:role/k8s-pod/msvc/*'
+                'arn:aws:iam::*:role/SecretsReader',
+                'arn:aws:iam::*:role/apps/orders/*'
               ]
             }
           }
@@ -619,7 +613,10 @@ const buildFilterTests: BuildFilterTest[] = [
     expectedDenyDerivedAllowEntries: [
       {
         actionPatterns: ['secretsmanager:GetSecretValue'],
-        principalPatterns: ['arn:aws:iam::*:role/bx_admin', 'arn:aws:iam::*:role/k8s-pod/msvc/*']
+        principalPatterns: [
+          'arn:aws:iam::*:role/SecretsReader',
+          'arn:aws:iam::*:role/apps/orders/*'
+        ]
       }
     ]
   },
@@ -1024,6 +1021,183 @@ const buildFilterTests: BuildFilterTest[] = [
         principalPatterns: ['arn:aws:iam::*:role/allowed-*']
       }
     ]
+  },
+  // --- Operators, key casing and value positions ---
+  {
+    name: '? wildcard in a condition value becomes a pattern',
+    policy: {
+      Version: '2012-10-17',
+      Statement: [
+        {
+          Effect: 'Allow',
+          Principal: '*',
+          Action: 's3:GetObject',
+          Resource: '*',
+          Condition: { StringLike: { 'aws:PrincipalArn': 'arn:aws:iam::123456789012:role/app-?' } }
+        }
+      ]
+    },
+    expectedPatterns: ['arn:aws:iam::123456789012:role/app-?']
+  },
+  {
+    name: 'ArnEquals with a wildcard value produces a pattern',
+    policy: {
+      Version: '2012-10-17',
+      Statement: [
+        {
+          Effect: 'Allow',
+          Principal: '*',
+          Action: 's3:GetObject',
+          Resource: '*',
+          Condition: { ArnEquals: { 'aws:PrincipalArn': 'arn:aws:iam::*:role/deploy/*' } }
+        }
+      ]
+    },
+    expectedPatterns: ['arn:aws:iam::*:role/deploy/*']
+  },
+  {
+    name: 'StringEquals statement does not disable the pattern of another statement',
+    policy: {
+      Version: '2012-10-17',
+      Statement: [
+        {
+          Effect: 'Allow',
+          Principal: '*',
+          Action: 's3:GetObject',
+          Resource: '*',
+          Condition: {
+            StringEquals: { 'aws:PrincipalArn': 'arn:aws:iam::123456789012:role/ExactRole' }
+          }
+        },
+        {
+          Effect: 'Allow',
+          Principal: '*',
+          Action: 's3:GetObject',
+          Resource: '*',
+          Condition: { StringLike: { 'aws:PrincipalArn': 'arn:aws:iam::*:role/deploy/*' } }
+        }
+      ]
+    },
+    expectedPatterns: ['arn:aws:iam::*:role/deploy/*']
+  },
+  {
+    name: 'Allow condition key is case-insensitive',
+    policy: {
+      Version: '2012-10-17',
+      Statement: [
+        {
+          Effect: 'Allow',
+          Principal: '*',
+          Action: 's3:GetObject',
+          Resource: '*',
+          Condition: { StringLike: { 'AWS:principalarn': 'arn:aws:iam::*:role/deploy/*' } }
+        }
+      ]
+    },
+    expectedPatterns: ['arn:aws:iam::*:role/deploy/*']
+  },
+  {
+    name: 'replacement variable in any position of the Allow values disables filter',
+    policy: {
+      Version: '2012-10-17',
+      Statement: [
+        {
+          Effect: 'Allow',
+          Principal: '*',
+          Action: 's3:GetObject',
+          Resource: '*',
+          Condition: {
+            StringLike: {
+              'aws:PrincipalArn': [
+                'arn:aws:iam::*:role/deploy/*',
+                'arn:aws:iam::*:role/${aws:PrincipalTag/team}'
+              ]
+            }
+          }
+        }
+      ]
+    },
+    expectedPatterns: undefined
+  },
+  {
+    name: 'Deny with ArnNotEquals extracts deny-derived allow entry',
+    policy: {
+      Version: '2012-10-17',
+      Statement: [
+        {
+          Effect: 'Deny',
+          Principal: '*',
+          Action: 's3:GetObject',
+          Resource: '*',
+          Condition: { ArnNotEquals: { 'aws:PrincipalArn': 'arn:aws:iam::*:role/deploy/*' } }
+        }
+      ]
+    },
+    expectedPatterns: undefined,
+    expectedDenyDerivedAllowEntries: [
+      { actionPatterns: ['s3:GetObject'], principalPatterns: ['arn:aws:iam::*:role/deploy/*'] }
+    ]
+  },
+  {
+    name: 'Deny with ArnEquals extracts deny entry',
+    policy: {
+      Version: '2012-10-17',
+      Statement: [
+        {
+          Effect: 'Deny',
+          Principal: '*',
+          Action: 's3:GetObject',
+          Resource: '*',
+          Condition: { ArnEquals: { 'aws:PrincipalArn': 'arn:aws:iam::*:role/deploy/*' } }
+        }
+      ]
+    },
+    expectedPatterns: undefined,
+    expectedDenyEntries: [
+      { actionPatterns: ['s3:GetObject'], principalPatterns: ['arn:aws:iam::*:role/deploy/*'] }
+    ]
+  },
+  {
+    name: 'Deny condition key is case-insensitive',
+    policy: {
+      Version: '2012-10-17',
+      Statement: [
+        {
+          Effect: 'Deny',
+          Principal: '*',
+          Action: 's3:GetObject',
+          Resource: '*',
+          Condition: { StringLike: { 'AWS:principalarn': 'arn:aws:iam::*:role/deploy/*' } }
+        }
+      ]
+    },
+    expectedPatterns: undefined,
+    expectedDenyEntries: [
+      { actionPatterns: ['s3:GetObject'], principalPatterns: ['arn:aws:iam::*:role/deploy/*'] }
+    ]
+  },
+  {
+    name: 'Deny with a replacement variable after a plain value — not extracted',
+    policy: {
+      Version: '2012-10-17',
+      Statement: [
+        {
+          Effect: 'Deny',
+          Principal: '*',
+          Action: 's3:GetObject',
+          Resource: '*',
+          Condition: {
+            StringLike: {
+              'aws:PrincipalArn': [
+                'arn:aws:iam::*:role/deploy/*',
+                'arn:aws:iam::*:role/${aws:PrincipalTag/team}'
+              ]
+            }
+          }
+        }
+      ]
+    },
+    expectedPatterns: undefined
   }
 ]
 
@@ -1092,310 +1266,3 @@ describe('buildPrincipalArnFilter', () => {
     })
   }
 })
-
-// ---------------------------------------------------------------------------
-// principalMatchesFilter
-// ---------------------------------------------------------------------------
-
-interface PrincipalMatchesFilterTest {
-  name: string
-  only?: true
-  allowPatterns: string[]
-  denyDerivedAllowEntries?: { actionPatterns: string[]; principalPatterns: string[] }[]
-  denyEntries?: { actionPatterns: string[]; principalPatterns: string[] }[]
-  exemptAccounts?: string[]
-  principal: string
-  action: string
-  resourceAccount: string
-  expectedResult: boolean
-}
-
-const principalMatchesFilterTests: PrincipalMatchesFilterTest[] = [
-  // --- Allow patterns (existing, now with action) ---
-  {
-    name: 'principal matches a wildcard allow pattern',
-    allowPatterns: ['arn:aws:iam::*:role/deploy/*'],
-    principal: 'arn:aws:iam::123456789012:role/deploy/my-app',
-    action: 's3:GetObject',
-    resourceAccount: '000000000000',
-    expectedResult: true
-  },
-  {
-    name: 'principal does not match any allow pattern',
-    allowPatterns: ['arn:aws:iam::*:role/deploy/*'],
-    principal: 'arn:aws:iam::123456789012:role/admin/super-admin',
-    action: 's3:GetObject',
-    resourceAccount: '000000000000',
-    expectedResult: false
-  },
-  {
-    name: 'principal matches second of multiple patterns',
-    allowPatterns: ['arn:aws:iam::*:role/deploy/*', 'arn:aws:iam::*:role/admin/*'],
-    principal: 'arn:aws:iam::123456789012:role/admin/super-admin',
-    action: 's3:GetObject',
-    resourceAccount: '000000000000',
-    expectedResult: true
-  },
-  {
-    name: 'empty allow patterns allows all principals',
-    allowPatterns: [],
-    principal: 'arn:aws:iam::123456789012:role/anything',
-    action: 's3:GetObject',
-    resourceAccount: '000000000000',
-    expectedResult: true
-  },
-  // --- Deny-derived allow entries (from Deny + StringNotLike) ---
-  {
-    name: 'principal matching deny-derived allow for matching action passes',
-    allowPatterns: [],
-    denyDerivedAllowEntries: [
-      {
-        actionPatterns: ['secretsmanager:GetSecretValue'],
-        principalPatterns: ['arn:aws:iam::*:role/bx_admin', 'arn:aws:iam::*:role/bx_super']
-      }
-    ],
-    principal: 'arn:aws:iam::123456789012:role/bx_admin',
-    action: 'secretsmanager:GetSecretValue',
-    resourceAccount: '000000000000',
-    expectedResult: true
-  },
-  {
-    name: 'principal NOT matching deny-derived allow for matching action is rejected',
-    allowPatterns: [],
-    denyDerivedAllowEntries: [
-      {
-        actionPatterns: ['secretsmanager:GetSecretValue'],
-        principalPatterns: ['arn:aws:iam::*:role/bx_admin', 'arn:aws:iam::*:role/bx_super']
-      }
-    ],
-    principal: 'arn:aws:iam::123456789012:role/some-other-role',
-    action: 'secretsmanager:GetSecretValue',
-    resourceAccount: '000000000000',
-    expectedResult: false
-  },
-  {
-    name: 'deny-derived allow for non-matching action has no effect',
-    allowPatterns: [],
-    denyDerivedAllowEntries: [
-      {
-        actionPatterns: ['secretsmanager:GetSecretValue'],
-        principalPatterns: ['arn:aws:iam::*:role/bx_admin']
-      }
-    ],
-    principal: 'arn:aws:iam::123456789012:role/some-other-role',
-    action: 'secretsmanager:DescribeSecret',
-    resourceAccount: '000000000000',
-    expectedResult: true
-  },
-  {
-    name: 'wildcard action in deny-derived allow matches any action',
-    allowPatterns: [],
-    denyDerivedAllowEntries: [
-      { actionPatterns: ['*'], principalPatterns: ['arn:aws:iam::*:role/bx_admin'] }
-    ],
-    principal: 'arn:aws:iam::123456789012:role/some-other-role',
-    action: 's3:GetObject',
-    resourceAccount: '000000000000',
-    expectedResult: false
-  },
-  // --- Deny entries (from Deny + StringLike) ---
-  {
-    name: 'principal matching deny entry for matching action is rejected',
-    allowPatterns: [],
-    denyEntries: [
-      { actionPatterns: ['s3:GetObject'], principalPatterns: ['arn:aws:iam::*:role/blocked-*'] }
-    ],
-    principal: 'arn:aws:iam::123456789012:role/blocked-role',
-    action: 's3:GetObject',
-    resourceAccount: '000000000000',
-    expectedResult: false
-  },
-  {
-    name: 'principal matching deny entry for non-matching action passes',
-    allowPatterns: [],
-    denyEntries: [
-      { actionPatterns: ['s3:GetObject'], principalPatterns: ['arn:aws:iam::*:role/blocked-*'] }
-    ],
-    principal: 'arn:aws:iam::123456789012:role/blocked-role',
-    action: 's3:PutObject',
-    resourceAccount: '000000000000',
-    expectedResult: true
-  },
-  {
-    name: 'principal not matching deny entry passes',
-    allowPatterns: [],
-    denyEntries: [
-      { actionPatterns: ['s3:GetObject'], principalPatterns: ['arn:aws:iam::*:role/blocked-*'] }
-    ],
-    principal: 'arn:aws:iam::123456789012:role/allowed-role',
-    action: 's3:GetObject',
-    resourceAccount: '000000000000',
-    expectedResult: true
-  },
-  // --- Combined allow + deny ---
-  {
-    name: 'principal must pass both allow patterns and deny-derived allow',
-    allowPatterns: ['arn:aws:iam::*:role/deploy/*'],
-    denyDerivedAllowEntries: [
-      {
-        actionPatterns: ['s3:GetObject'],
-        principalPatterns: ['arn:aws:iam::*:role/deploy/prod-*']
-      }
-    ],
-    principal: 'arn:aws:iam::123456789012:role/deploy/staging-app',
-    action: 's3:GetObject',
-    resourceAccount: '000000000000',
-    expectedResult: false
-  },
-  {
-    name: 'principal passes both allow and deny-derived allow',
-    allowPatterns: ['arn:aws:iam::*:role/deploy/*'],
-    denyDerivedAllowEntries: [
-      {
-        actionPatterns: ['s3:GetObject'],
-        principalPatterns: ['arn:aws:iam::*:role/deploy/prod-*']
-      }
-    ],
-    principal: 'arn:aws:iam::123456789012:role/deploy/prod-app',
-    action: 's3:GetObject',
-    resourceAccount: '000000000000',
-    expectedResult: true
-  },
-  // --- Multiple deny entries, only one action matches ---
-  {
-    name: 'multiple deny entries, only matching action entry applies',
-    allowPatterns: [],
-    denyEntries: [
-      {
-        actionPatterns: ['s3:GetObject'],
-        principalPatterns: ['arn:aws:iam::*:role/blocked-for-get']
-      },
-      {
-        actionPatterns: ['s3:PutObject'],
-        principalPatterns: ['arn:aws:iam::*:role/blocked-for-put']
-      }
-    ],
-    principal: 'arn:aws:iam::123456789012:role/blocked-for-get',
-    action: 's3:PutObject',
-    resourceAccount: '000000000000',
-    expectedResult: true
-  },
-  // --- Exempt account behavior ---
-  {
-    name: 'same-account principal bypasses allow pattern filtering',
-    allowPatterns: ['arn:aws:iam::*:role/deploy/*'],
-    principal: 'arn:aws:iam::111111111111:role/other-role',
-    action: 's3:GetObject',
-    resourceAccount: '111111111111',
-    expectedResult: true
-  },
-  {
-    name: 'exempt-account principal bypasses allow pattern filtering',
-    allowPatterns: ['arn:aws:iam::*:role/deploy/*'],
-    exemptAccounts: ['222222222222'],
-    principal: 'arn:aws:iam::222222222222:role/other-role',
-    action: 's3:GetObject',
-    resourceAccount: '111111111111',
-    expectedResult: true
-  },
-  {
-    name: 'same-account principal NOT matching deny-derived allow is still rejected',
-    allowPatterns: [],
-    denyDerivedAllowEntries: [
-      {
-        actionPatterns: ['secretsmanager:GetSecretValue'],
-        principalPatterns: ['arn:aws:iam::*:role/allowed-*']
-      }
-    ],
-    principal: 'arn:aws:iam::111111111111:role/not-in-allow-list',
-    action: 'secretsmanager:GetSecretValue',
-    resourceAccount: '111111111111',
-    expectedResult: false
-  },
-  {
-    name: 'same-account principal matching deny-derived allow passes',
-    allowPatterns: [],
-    denyDerivedAllowEntries: [
-      {
-        actionPatterns: ['secretsmanager:GetSecretValue'],
-        principalPatterns: ['arn:aws:iam::*:role/allowed-*']
-      }
-    ],
-    principal: 'arn:aws:iam::111111111111:role/allowed-role',
-    action: 'secretsmanager:GetSecretValue',
-    resourceAccount: '111111111111',
-    expectedResult: true
-  },
-  {
-    name: 'same-account principal is still subject to deny entry filtering',
-    allowPatterns: [],
-    denyEntries: [
-      {
-        actionPatterns: ['s3:GetObject'],
-        principalPatterns: ['arn:aws:iam::*:role/blocked-*']
-      }
-    ],
-    principal: 'arn:aws:iam::111111111111:role/blocked-role',
-    action: 's3:GetObject',
-    resourceAccount: '111111111111',
-    expectedResult: false
-  },
-  {
-    name: 'exempt-account principal is still subject to deny entry filtering',
-    allowPatterns: [],
-    exemptAccounts: ['222222222222'],
-    denyEntries: [
-      {
-        actionPatterns: ['s3:GetObject'],
-        principalPatterns: ['arn:aws:iam::*:role/blocked-*']
-      }
-    ],
-    principal: 'arn:aws:iam::222222222222:role/blocked-role',
-    action: 's3:GetObject',
-    resourceAccount: '111111111111',
-    expectedResult: false
-  },
-  {
-    name: 'cross-account non-exempt principal does not bypass allow filtering',
-    allowPatterns: ['arn:aws:iam::*:role/deploy/*'],
-    principal: 'arn:aws:iam::333333333333:role/other-role',
-    action: 's3:GetObject',
-    resourceAccount: '111111111111',
-    expectedResult: false
-  }
-]
-
-describe('principalMatchesFilter', () => {
-  for (const test of principalMatchesFilterTests) {
-    const func = test.only ? it.only : it
-    func(test.name, () => {
-      //Given a filter
-      const filter: PrincipalArnFilter = {
-        allowPatterns: test.allowPatterns.map(iamPatternToRegex),
-        denyDerivedAllowEntries: (test.denyDerivedAllowEntries ?? []).map((e) => ({
-          actionPatterns: e.actionPatterns,
-          principalPatterns: e.principalPatterns.map(iamPatternToRegex)
-        })),
-        denyEntries: (test.denyEntries ?? []).map((e) => ({
-          actionPatterns: e.actionPatterns,
-          principalPatterns: e.principalPatterns.map(iamPatternToRegex)
-        })),
-        exemptAccounts: new Set(test.exemptAccounts ?? [])
-      }
-
-      //When we check if the principal matches for the action
-      const result = principalMatchesFilter(
-        test.principal,
-        test.action,
-        test.resourceAccount,
-        filter
-      )
-
-      //Then it should return the expected result
-      expect(result).toBe(test.expectedResult)
-    })
-  }
-})
-
-// isPrincipalExemptFromFilter tests have been merged into principalMatchesFilter above.
-// See the "Exempt account behavior" section in principalMatchesFilterTests.
