@@ -18,6 +18,40 @@ describe('resolvePrincipalScope', () => {
     expect(result.principals).toEqual(new Set([arn]))
   })
 
+  it('keeps an OAI policy ARN that was not collected', async () => {
+    //Given a scope with an OAI that is not in the collected data
+    const { client } = testStore()
+    const policyArn = 'arn:aws:iam::cloudfront:user/CloudFront Origin Access Identity E999'
+
+    //When we resolve the scope
+    const result = await resolvePrincipalScope(client, { principals: [policyArn] })
+
+    //Then the original ARN should be kept
+    expect(result.principals).toEqual(new Set([policyArn]))
+  })
+
+  it('resolves every OU path in the scope', async () => {
+    //Given a scope with two OU paths
+    const accountsByOu: Record<string, string[]> = {
+      'ou-one': ['111111111111'],
+      'ou-two': ['222222222222']
+    }
+    const client = {
+      getAccountsForOrgPath: async (_orgId: string, pathParts: string[]) => [
+        true,
+        accountsByOu[pathParts[1]]
+      ]
+    } as unknown as IamCollectClient
+
+    //When we resolve the scope
+    const result = await resolvePrincipalScope(client, {
+      ous: ['o-aaa/r-bbb/ou-one', 'o-aaa/r-bbb/ou-two']
+    })
+
+    //Then the accounts of both OUs should be included
+    expect(result.accounts).toEqual(new Set(['111111111111', '222222222222']))
+  })
+
   it('keeps anonymous selection separate from collected-principal resolution', async () => {
     //Given a scope containing both unsigned access and a collected identity
     const principal = 'arn:aws:iam::111111111111:role/Reader'
@@ -166,6 +200,42 @@ describe('intersectWithPrincipalScope', () => {
       new Set()
     )
     expect(result).toEqual({ accounts: ['111111111111'], principals: [arn] })
+  })
+
+  it('keeps an OAI from the scope when its account is already searched', () => {
+    //Given a scope that lists an OAI and the account that owns it
+    const arn = 'arn:aws:cloudfront::111111111111:origin-access-identity/E123'
+
+    //When we intersect with a resource policy that names the account
+    const result = intersectWithPrincipalScope(
+      ['111111111111'],
+      [],
+      false,
+      new Set(['111111111111']),
+      new Set([arn])
+    )
+
+    //Then the OAI should be tested separately, because the account search skips it
+    expect(result).toEqual({ accounts: ['111111111111'], principals: [arn] })
+  })
+
+  it('keeps a scope principal from any account only when all accounts are checked', () => {
+    //Given a scope principal whose account the resource policy does not name
+    const scopePrincipals = new Set(['arn:aws:iam::222222222222:role/Reader'])
+
+    //When we intersect with and without checking all accounts
+    const all = intersectWithPrincipalScope(['111111111111'], [], true, new Set(), scopePrincipals)
+    const named = intersectWithPrincipalScope(
+      ['111111111111'],
+      [],
+      false,
+      new Set(),
+      scopePrincipals
+    )
+
+    //Then it should be kept only when all accounts are checked
+    expect(all.principals).toEqual(['arn:aws:iam::222222222222:role/Reader'])
+    expect(named.principals).toEqual([])
   })
 
   it('should use all suggested accounts when allAccountsChecked is true', () => {
