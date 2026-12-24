@@ -397,6 +397,8 @@ export async function createContextKeys(
     contextKeys[key] = value
   }
 
+  removeAbsentContextKeys(contextKeys, simulationRequest.absentContextKeys)
+
   return {
     resourceTagsAreKnown,
     contextKeys
@@ -435,6 +437,54 @@ async function serviceResourceTagKeyPrefixes(action: string): Promise<string[]> 
     }
   }
   return [...prefixesByLowerCase.values()]
+}
+
+/**
+ * Check whether a list of context key names contains a key, using IAM's case-insensitive matching.
+ *
+ * @param keyNames the context key names to search
+ * @param key the context key to look for
+ * @returns true when the list contains the key
+ */
+export function includesContextKey(keyNames: readonly string[], key: string): boolean {
+  return keyNames.some((keyName) => equalsIgnoreCase(keyName, key))
+}
+
+/**
+ * Reject a request that gives a context key a value and also declares it absent.
+ *
+ * @param customContextKeys the caller-provided context values
+ * @param absentContextKeys the context keys the caller declares absent
+ * @throws an error naming the first key that appears in both
+ */
+export function assertAbsentContextKeysHaveNoValue(
+  customContextKeys: ContextKeys = {},
+  absentContextKeys: readonly string[] = []
+): void {
+  const customKeyNames = Object.keys(customContextKeys)
+  const conflictingKey = absentContextKeys.find((key) => includesContextKey(customKeyNames, key))
+  if (conflictingKey) {
+    throw new Error(
+      `Context key ${conflictingKey} cannot be in both customContextKeys and absentContextKeys.`
+    )
+  }
+}
+
+/**
+ * Removes the context keys a caller declares absent from the request context.
+ *
+ * @param contextKeys the request context to update
+ * @param absentContextKeys the context keys the caller declares absent
+ */
+function removeAbsentContextKeys(
+  contextKeys: ContextKeys,
+  absentContextKeys: readonly string[] = []
+): void {
+  for (const key of Object.keys(contextKeys)) {
+    if (includesContextKey(absentContextKeys, key)) {
+      delete contextKeys[key]
+    }
+  }
 }
 
 /**

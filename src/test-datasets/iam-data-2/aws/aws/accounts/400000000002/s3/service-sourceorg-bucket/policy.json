@@ -1,0 +1,61 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AllowLambdaFromOwnOrg",
+      "Effect": "Allow",
+      "Principal": {
+        "Service": "lambda.amazonaws.com"
+      },
+      "Action": "s3:PutObject",
+      "Resource": "arn:aws:s3:::service-sourceorg-bucket/own-org-id/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:SourceOrgID": "o-44444444"
+        }
+      }
+    },
+    {
+      "Sid": "AllowLambdaFromOtherOrg",
+      "Effect": "Allow",
+      "Principal": {
+        "Service": "lambda.amazonaws.com"
+      },
+      "Action": "s3:PutObject",
+      "Resource": "arn:aws:s3:::service-sourceorg-bucket/other-org-id/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:SourceOrgID": "o-55555555"
+        }
+      }
+    },
+    {
+      "Sid": "AllowLambdaFromOwnOrgPath",
+      "Effect": "Allow",
+      "Principal": {
+        "Service": "lambda.amazonaws.com"
+      },
+      "Action": "s3:PutObject",
+      "Resource": "arn:aws:s3:::service-sourceorg-bucket/own-org-path/*",
+      "Condition": {
+        "ForAnyValue:StringLike": {
+          "aws:SourceOrgPaths": "o-44444444/r-ab12/*"
+        }
+      }
+    },
+    {
+      "Sid": "AllowLambdaFromOtherOrgPath",
+      "Effect": "Allow",
+      "Principal": {
+        "Service": "lambda.amazonaws.com"
+      },
+      "Action": "s3:PutObject",
+      "Resource": "arn:aws:s3:::service-sourceorg-bucket/other-org-path/*",
+      "Condition": {
+        "ForAnyValue:StringLike": {
+          "aws:SourceOrgPaths": "o-55555555/r-cd34/*"
+        }
+      }
+    }
+  ]
+}
