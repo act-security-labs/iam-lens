@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { testStore } from '../collect/inMemoryClient.js'
 import {
   contextValue,
@@ -1769,6 +1769,44 @@ describe('createContextKeys', () => {
 
       // Then aws:SourceOrgID should not be set
       expect(contextKeys['aws:SourceOrgID']).toBeUndefined()
+    })
+  })
+
+  describe('absentContextKeys', () => {
+    it('should remove generated keys and match their names case-insensitively', async () => {
+      // Given a service principal request that declares a generated key absent in another casing
+      const simulationRequest: SimulationRequest = {
+        ...defaultSimulationRequest,
+        principal: 'lambda.amazonaws.com',
+        absentContextKeys: ['AWS:sourceaccount']
+      }
+      const { client } = testStore()
+
+      // When creating context keys
+      const { contextKeys } = await createContextKeys(client, simulationRequest, 's3', {})
+
+      // Then only that key should be missing
+      expect(contextKeys).not.toHaveProperty(['aws:SourceAccount'])
+      expect(contextKeys['aws:SourceOwner']).toBe('123456789012')
+    })
+
+    it('should remove keys that VPC enrichment adds', async () => {
+      // Given a VPC endpoint whose VPC is collected
+      const vpcEndpointId = 'vpce-12345678'
+      const { client } = testStore()
+      vi.spyOn(client, 'getVpcIdForVpcEndpointId').mockResolvedValue('vpc-12345678')
+
+      // When the request sets the endpoint and declares the VPC absent
+      const { contextKeys } = await createContextKeys(
+        client,
+        { ...defaultSimulationRequest, absentContextKeys: ['aws:SourceVpc'] },
+        'sts',
+        { 'aws:SourceVpce': vpcEndpointId }
+      )
+
+      // Then the endpoint should stay and the VPC should be missing
+      expect(contextKeys['aws:SourceVpce']).toBe(vpcEndpointId)
+      expect(contextKeys).not.toHaveProperty(['aws:SourceVpc'])
     })
   })
 
