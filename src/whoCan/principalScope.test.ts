@@ -383,6 +383,38 @@ describe('intersectWithPrincipalScope', () => {
     expect(result.principals).toEqual([])
   })
 
+  it('should add only service principals from scope when checkScopedServicePrincipals is true', () => {
+    //Given a service principal, a role and a user in scope, and a resource policy that names none of them
+    const scopePrincipals = new Set([
+      'lambda.amazonaws.com',
+      'arn:aws:iam::111111111111:role/RoleA',
+      'arn:aws:iam::111111111111:user/UserA'
+    ])
+
+    //When we intersect with checkScopedServicePrincipals true
+    const result = intersectWithPrincipalScope(
+      [],
+      [],
+      false,
+      new Set(['222222222222']),
+      scopePrincipals,
+      false,
+      true
+    )
+
+    //Then only the service principal is kept and no account is searched
+    expect(result).toEqual({ accounts: [], principals: ['lambda.amazonaws.com'] })
+  })
+
+  it('should add no service principal when checkScopedServicePrincipals is true and the scope lists none', () => {
+    //Given a scope that lists no service principal
+    //When we intersect with allDiscoveredServicePrincipals and checkScopedServicePrincipals true
+    const result = intersectWithPrincipalScope([], [], false, new Set(), new Set(), true, true)
+
+    //Then no principal is added
+    expect(result.principals).toEqual([])
+  })
+
   it('should deduplicate principals from both sides', () => {
     //Given the same principal appearing in both resource policy and scope
     const rpPrincipals = ['arn:aws:iam::111111111111:role/RoleA']

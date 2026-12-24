@@ -1,0 +1,65 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AllowSourceAccount",
+      "Effect": "Allow",
+      "Principal": "*",
+      "Action": "s3:PutObject",
+      "Resource": "arn:aws:s3:::service-only-wildcard-bucket/source-account/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:SourceAccount": "400000000001"
+        }
+      }
+    },
+    {
+      "Sid": "AllowSourceOwner",
+      "Effect": "Allow",
+      "Principal": "*",
+      "Action": "s3:PutObject",
+      "Resource": "arn:aws:s3:::service-only-wildcard-bucket/source-owner/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:SourceOwner": "400000000001"
+        }
+      }
+    },
+    {
+      "Sid": "AllowSourceOrgID",
+      "Effect": "Allow",
+      "Principal": "*",
+      "Action": "s3:PutObject",
+      "Resource": "arn:aws:s3:::service-only-wildcard-bucket/source-org-id/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:SourceOrgID": "o-99999999"
+        }
+      }
+    },
+    {
+      "Sid": "AllowSourceOrgPaths",
+      "Effect": "Allow",
+      "Principal": "*",
+      "Action": "s3:PutObject",
+      "Resource": "arn:aws:s3:::service-only-wildcard-bucket/source-org-paths/*",
+      "Condition": {
+        "ForAnyValue:StringLike": {
+          "aws:SourceOrgPaths": "o-99999999/r-ab12/*"
+        }
+      }
+    },
+    {
+      "Sid": "AllowPrincipalIsAWSService",
+      "Effect": "Allow",
+      "Principal": "*",
+      "Action": "s3:PutObject",
+      "Resource": "arn:aws:s3:::service-only-wildcard-bucket/principal-is-aws-service/*",
+      "Condition": {
+        "Bool": {
+          "aws:PrincipalIsAWSService": "true"
+        }
+      }
+    }
+  ]
+}

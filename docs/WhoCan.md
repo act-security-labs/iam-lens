@@ -24,6 +24,8 @@ A supplied `principalScope` tests a service principal the resource policy names 
 
 `allDiscoveredServicePrincipals: true` adds only the service principals the resource policy names. A wildcard `Principal` adds none, which matches the results of a request without a scope.
 
+A service principal listed in `principals` is also tested when the policy has a wildcard `Principal` statement that a service can match. This includes statements only a service can satisfy, such as `Principal: "*"` limited by `aws:SourceAccount`, `aws:SourceOwner`, `aws:SourceOrgID`, `aws:SourceOrgPaths`, or `aws:PrincipalIsAWSService`. These service-only statements add no roles, users, or anonymous callers.
+
 ## Conditional Access Output
 
 Allowed results may include a `conditions` field when access depends on request-context values. This field is a structured expression from `iam-simulate` that describes the conditions under which the principal is allowed. Unconditional allows omit `conditions`.

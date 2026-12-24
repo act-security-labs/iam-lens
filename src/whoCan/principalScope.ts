@@ -62,6 +62,7 @@ export async function resolvePrincipalScope(
  * @param scopeAccounts Account IDs from the resolved principal scope.
  * @param suggestedPrincipals Principal ARNs from the resolved principal scope.
  * @param allDiscoveredServicePrincipals Whether the scope includes every service principal the resource policy names.
+ * @param checkScopedServicePrincipals Whether the resource policy can match a service principal it does not name.
  * @returns The intersected accounts and principals to search.
  */
 export function intersectWithPrincipalScope(
@@ -70,7 +71,8 @@ export function intersectWithPrincipalScope(
   resourcePolicyCheckAllAccounts: boolean,
   scopeAccounts: Set<string>,
   scopePrincipals: Set<string>,
-  allDiscoveredServicePrincipals = false
+  allDiscoveredServicePrincipals = false,
+  checkScopedServicePrincipals = false
 ): { accounts: string[]; principals: string[] } {
   // Accounts: intersection of resource policy accounts and scope accounts
   const rpAccountSet = new Set(resourcePolicyAccounts)
@@ -108,10 +110,11 @@ export function intersectWithPrincipalScope(
 
   // From scope principals: keep if the principal's account is in resource policy accounts
   // or resourcePolicyCheckAllAccounts is true. Exclude if account is already in accounts result.
-  // Service principals only survive if resourcePolicyCheckAllAccounts or the resource policy named them.
+  // Service principals only survive if resourcePolicyCheckAllAccounts, the resource policy named them,
+  // or the policy has a statement that any service principal may match.
   for (const p of scopePrincipals) {
     if (isServicePrincipal(p)) {
-      if (resourcePolicyCheckAllAccounts || rpPrincipalSet.has(p)) {
+      if (resourcePolicyCheckAllAccounts || checkScopedServicePrincipals || rpPrincipalSet.has(p)) {
         principalSet.add(p)
       }
     } else {
