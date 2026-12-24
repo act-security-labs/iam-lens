@@ -51,7 +51,8 @@ import {
  */
 export interface WhoCanPrincipalScope {
   /**
-   * Exact principal ARNs/service names to test individually.
+   * Exact principal ARNs/service names to test individually. A service name is tested when
+   * the resource policy names it or has a wildcard `Principal` statement a service can match.
    */
   principals?: string[]
   /**
@@ -463,6 +464,12 @@ export interface AccountsToCheck {
   /** Whether an Allow statement may grant unsigned access; simulation decides effectiveness. */
   checkAnonymous: boolean
   /**
+   * Whether a wildcard-principal Allow statement can match an AWS service principal but does
+   * not say which one, such as `Principal: "*"` limited by `aws:SourceAccount`. The service
+   * principals listed in a principal scope are then tested; simulation decides effectiveness.
+   */
+  checkScopedServicePrincipals: boolean
+  /**
    * Whether every principal from the resource account should be checked.
    */
   checkAllFromResourceAccount: boolean
@@ -578,7 +585,7 @@ function isPositiveOrgPathsOperator(op: ConditionOperation): boolean {
  *
  * @param conditions - The conditions from the statement to inspect.
  * @returns A classification indicating whether the statement is not service-only,
- *   requires an unnamed service principal (skip entirely), or names specific
+ *   requires an unnamed service principal (test only those a scope lists), or names specific
  *   service principals (extract for simulation).
  */
 function checkForServicePrincipalConditions(conditions: Condition[]): ServicePrincipalCheck {
@@ -685,6 +692,7 @@ export async function accountsToCheckBasedOnResourcePolicy(
     specificOrganizations: [],
     specificOrganizationalUnits: [],
     checkAnonymous: false,
+    checkScopedServicePrincipals: false,
     checkAllFromResourceAccount: false,
     resourceAccountTrustedByPolicy: false
   }
@@ -726,6 +734,7 @@ export async function accountsToCheckBasedOnResourcePolicy(
         const serviceCheck = checkForServicePrincipalConditions(statement.conditions())
 
         if (serviceCheck.type === 'unnamed-service-only') {
+          accountsToCheck.checkScopedServicePrincipals = true
           continue
         }
 

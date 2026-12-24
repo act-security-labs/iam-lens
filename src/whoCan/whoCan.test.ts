@@ -1753,6 +1753,7 @@ const accountsToCheckBasedOnResourcePolicyTests: {
     },
     resourceAccountId: '000000000000',
     expected: {
+      checkScopedServicePrincipals: true,
       allAccounts: false,
       specificAccounts: [],
       checkAnonymous: false,
@@ -1775,6 +1776,7 @@ const accountsToCheckBasedOnResourcePolicyTests: {
     },
     resourceAccountId: '000000000000',
     expected: {
+      checkScopedServicePrincipals: true,
       allAccounts: false,
       specificAccounts: [],
       checkAnonymous: false,
@@ -1797,6 +1799,7 @@ const accountsToCheckBasedOnResourcePolicyTests: {
     },
     resourceAccountId: '000000000000',
     expected: {
+      checkScopedServicePrincipals: true,
       allAccounts: false,
       specificAccounts: [],
       checkAnonymous: false,
@@ -1821,6 +1824,7 @@ const accountsToCheckBasedOnResourcePolicyTests: {
     },
     resourceAccountId: '000000000000',
     expected: {
+      checkScopedServicePrincipals: true,
       allAccounts: false,
       specificAccounts: [],
       checkAnonymous: false,
@@ -1843,6 +1847,7 @@ const accountsToCheckBasedOnResourcePolicyTests: {
     },
     resourceAccountId: '000000000000',
     expected: {
+      checkScopedServicePrincipals: true,
       allAccounts: false,
       specificAccounts: [],
       checkAnonymous: false,
@@ -1865,6 +1870,7 @@ const accountsToCheckBasedOnResourcePolicyTests: {
     },
     resourceAccountId: '000000000000',
     expected: {
+      checkScopedServicePrincipals: true,
       allAccounts: false,
       specificAccounts: [],
       checkAnonymous: false,
@@ -1887,6 +1893,7 @@ const accountsToCheckBasedOnResourcePolicyTests: {
     },
     resourceAccountId: '000000000000',
     expected: {
+      checkScopedServicePrincipals: true,
       allAccounts: false,
       specificAccounts: [],
       checkAnonymous: false,
@@ -1909,6 +1916,7 @@ const accountsToCheckBasedOnResourcePolicyTests: {
     },
     resourceAccountId: '000000000000',
     expected: {
+      checkScopedServicePrincipals: true,
       allAccounts: false,
       specificAccounts: [],
       checkAnonymous: false,
@@ -2144,6 +2152,7 @@ const accountsToCheckBasedOnResourcePolicyTests: {
     },
     resourceAccountId: '000000000000',
     expected: {
+      checkScopedServicePrincipals: true,
       allAccounts: false,
       specificAccounts: [],
       checkAnonymous: false,
@@ -2166,6 +2175,7 @@ const accountsToCheckBasedOnResourcePolicyTests: {
     },
     resourceAccountId: '000000000000',
     expected: {
+      checkScopedServicePrincipals: true,
       allAccounts: false,
       specificAccounts: [],
       checkAnonymous: false,
@@ -2439,6 +2449,7 @@ const accountsToCheckBasedOnResourcePolicyTests: {
     },
     resourceAccountId: '000000000000',
     expected: {
+      checkScopedServicePrincipals: true,
       allAccounts: false,
       specificAccounts: [],
       checkAnonymous: false,
@@ -2497,6 +2508,7 @@ const accountsToCheckBasedOnResourcePolicyTests: {
     },
     resourceAccountId: '000000000000',
     expected: {
+      checkScopedServicePrincipals: true,
       allAccounts: false,
       specificAccounts: ['333333333333'],
       checkAnonymous: true,
@@ -2526,6 +2538,7 @@ const accountsToCheckBasedOnResourcePolicyTests: {
     },
     resourceAccountId: '000000000000',
     expected: {
+      checkScopedServicePrincipals: true,
       allAccounts: true,
       specificAccounts: [],
       checkAnonymous: true,
@@ -2555,6 +2568,7 @@ const accountsToCheckBasedOnResourcePolicyTests: {
     },
     resourceAccountId: '000000000000',
     expected: {
+      checkScopedServicePrincipals: true,
       allAccounts: false,
       specificAccounts: [],
       specificPrincipals: ['arn:aws:iam::444444444444:role/R'],
@@ -2816,6 +2830,7 @@ const accountsToCheckBasedOnResourcePolicyTests: {
     },
     resourceAccountId: '000000000000',
     expected: {
+      checkScopedServicePrincipals: true,
       allAccounts: false,
       specificAccounts: ['333333333333'],
       specificPrincipals: [],
@@ -3138,6 +3153,7 @@ const accountsToCheckBasedOnResourcePolicyTests: {
     },
     resourceAccountId: '000000000000',
     expected: {
+      checkScopedServicePrincipals: true,
       specificAccounts: [],
       specificPrincipals: [],
       resourceAccountTrustedByPolicy: false
@@ -3444,6 +3460,7 @@ describe('accountsToCheckBasedOnResourcePolicy', () => {
       expect(result.specificOrganizations).toEqual(expected.specificOrganizations || [])
       expect(result.specificOrganizationalUnits).toEqual(expected.specificOrganizationalUnits || [])
       expect(result.checkAnonymous).toEqual(!!expected.checkAnonymous)
+      expect(result.checkScopedServicePrincipals).toEqual(!!expected.checkScopedServicePrincipals)
       expect(result.checkAllFromResourceAccount).toEqual(!!expected.checkAllFromResourceAccount)
       expect(result.resourceAccountTrustedByPolicy).toEqual(
         !!expected.resourceAccountTrustedByPolicy

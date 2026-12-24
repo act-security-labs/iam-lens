@@ -132,7 +132,143 @@ interface WhoCanIntegrationTest {
   }
 }
 
+/**
+ * One case per statement in the service-only-wildcard-bucket policy. Every statement allows
+ * `Principal: "*"` on its own object prefix, with a condition only an AWS service can satisfy.
+ */
+const serviceOnlyWildcardStatements: {
+  key: string
+  prefix: string
+  /** Undefined when the condition is always true for a service, so access is unconditional. */
+  reportedCondition?: { op: string; values: string[]; statementId: string; statementIndex: number }
+}[] = [
+  {
+    key: 'aws:SourceAccount',
+    prefix: 'source-account',
+    reportedCondition: {
+      op: 'StringEquals',
+      values: ['400000000001'],
+      statementId: 'AllowSourceAccount',
+      statementIndex: 1
+    }
+  },
+  {
+    key: 'aws:SourceOwner',
+    prefix: 'source-owner',
+    reportedCondition: {
+      op: 'StringEquals',
+      values: ['400000000001'],
+      statementId: 'AllowSourceOwner',
+      statementIndex: 2
+    }
+  },
+  {
+    key: 'aws:SourceOrgID',
+    prefix: 'source-org-id',
+    reportedCondition: {
+      op: 'StringEquals',
+      values: ['o-99999999'],
+      statementId: 'AllowSourceOrgID',
+      statementIndex: 3
+    }
+  },
+  {
+    key: 'aws:SourceOrgPaths',
+    prefix: 'source-org-paths',
+    reportedCondition: {
+      op: 'ForAnyValue:StringLike',
+      values: ['o-99999999/r-ab12/*'],
+      statementId: 'AllowSourceOrgPaths',
+      statementIndex: 4
+    }
+  },
+  { key: 'aws:PrincipalIsAWSService', prefix: 'principal-is-aws-service' }
+]
+
+/**
+ * Build the whoCan cases for one service-only wildcard statement: a scope that names a service
+ * principal, a scope that names none, and no scope.
+ *
+ * @param statement the statement to build cases for
+ * @returns the integration test cases
+ */
+function serviceOnlyWildcardTests({
+  key,
+  prefix,
+  reportedCondition
+}: (typeof serviceOnlyWildcardStatements)[number]): WhoCanIntegrationTest[] {
+  const request = {
+    resource: `arn:aws:s3:::service-only-wildcard-bucket/${prefix}/example.txt`,
+    resourceAccount: '400000000002',
+    actions: ['s3:PutObject']
+  }
+  const nonServicePrincipals = [
+    'arn:aws:iam::400000000001:role/alpha-role',
+    'arn:aws:iam::400000000001:user/example-user'
+  ]
+  return [
+    {
+      name: `${key} wildcard statement tests only the service principal the scope names`,
+      data: '2',
+      request: {
+        ...request,
+        principalScope: {
+          principals: ['cloudfront.amazonaws.com', ...nonServicePrincipals],
+          anonymous: true,
+          allDiscoveredServicePrincipals: true
+        }
+      },
+      simulationCounts: { withoutIndex: 1, withIndex: 1 },
+      expected: {
+        who: [
+          {
+            action: 'PutObject',
+            principal: 'cloudfront.amazonaws.com',
+            service: 's3',
+            level: 'write',
+            resourceType: 'object',
+            ...(reportedCondition && {
+              conditions: conditionExpression(reportedCondition.op, key, reportedCondition.values, {
+                ...resourceAllowSource(reportedCondition.statementId),
+                statementIndex: reportedCondition.statementIndex
+              }),
+              ignoredConditions: ignoredAllowCondition(
+                'resource',
+                reportedCondition.op,
+                key,
+                reportedCondition.values
+              )
+            })
+          }
+        ]
+      }
+    },
+    {
+      name: `${key} wildcard statement tests no principal when the scope names no service`,
+      data: '2',
+      request: {
+        ...request,
+        principalScope: {
+          principals: nonServicePrincipals,
+          anonymous: true,
+          allDiscoveredServicePrincipals: true
+        }
+      },
+      simulationCounts: { withoutIndex: 0, withIndex: 0 },
+      expected: { who: [] }
+    },
+    {
+      name: `${key} wildcard statement finds no service principal without a scope`,
+      data: '2',
+      request,
+      simulationCounts: { withoutIndex: 24, withIndex: 0 },
+      expected: { who: [] }
+    }
+  ]
+}
+
 const whoCanIntegrationTests: WhoCanIntegrationTest[] = [
+  ...serviceOnlyWildcardStatements.flatMap(serviceOnlyWildcardTests),
   {
     name: 'wildcard-only action completes for a scoped OAI',
     data: '3',
