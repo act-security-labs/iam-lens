@@ -3214,6 +3214,29 @@ describe('IamCollectClient', () => {
       expect(accounts).toEqual([])
     })
 
+    it('should find an OU when its path was split from a value with a trailing slash', async () => {
+      // Given an org structure and an aws:PrincipalOrgPaths value, which ends with a slash
+      const { store, client } = testStore()
+      const orgId = 'o-12345678'
+      await store.saveOrganizationMetadata(orgId, 'structure', {
+        'r-root': {
+          children: {
+            'ou-root-child': {
+              accounts: ['arn:aws:organizations::100000000001:account/o-12345678/100000000002']
+            }
+          }
+        }
+      })
+      const [, ...orgPath] = `${orgId}/r-root/ou-root-child/`.split('/')
+
+      // When getting accounts for the org path
+      const [exists, accounts] = await client.getAccountsForOrgPath(orgId, orgPath)
+
+      // Then it should find the OU and return its accounts
+      expect(exists).toBe(true)
+      expect(accounts).toEqual(['100000000002'])
+    })
+
     it('should return the accounts for the org path recursively', async () => {
       // Given an org structure as in the example
       const { store, client } = testStore()
