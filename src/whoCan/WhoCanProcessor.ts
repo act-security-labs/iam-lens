@@ -15,6 +15,7 @@ import { StreamingWorkQueue } from '../workers/StreamingWorkQueue.js'
 import { createMainThreadStreamingWorkQueue } from './WhoCanMainThreadWorker.js'
 import { type WhoCanWorkItem } from './WhoCanWorker.js'
 import { intersectWithPrincipalScope, resolvePrincipalScope } from './principalScope.js'
+import { servicePrincipalActionsToSimulate } from './servicePrincipalsByAction.js'
 import { type LightRequestAnalysis } from './requestAnalysis.js'
 import {
   type WhoCanAllowed,
@@ -166,6 +167,9 @@ export interface WhoCanProcessorRequest {
 
   /** Optional scope to limit the set of principals tested. */
   principalScope?: WhoCanPrincipalScope
+
+  /** AWS service principals to test on specific actions, keyed by action. */
+  servicePrincipalsByAction?: Record<string, string[]>
 
   /** Caller-provided Discovery context-key certainty constraints for each simulation. */
   discoveryContextKeyConstraints?: DiscoveryContextKeyConstraint[]
@@ -1237,6 +1241,28 @@ export class WhoCanProcessor {
           }
         }
       })
+    }
+
+    const listed = servicePrincipalActionsToSimulate(
+      actions,
+      request.servicePrincipalsByAction ?? {},
+      (principal) => specificPrincipalSet.has(principal)
+    )
+    state.principalsNotFound.push(...listed.notServicePrincipals)
+    if (!isFoundationModel) {
+      for (const [principal, principalActions] of listed.actionsByServicePrincipal) {
+        for (const action of principalActions) {
+          this.enqueueScenario(state, {
+            simulationVariant: 'authenticated',
+            resource,
+            action,
+            principal,
+            resourceAccount: scenarioResourceAccount,
+            discoveryContextKeyConstraints: request.discoveryContextKeyConstraints,
+            collectDenyDetails: !!state.denyDetailsCallback
+          })
+        }
+      }
     }
 
     // All follow-up prep jobs have been enqueued. Mark scenarios as fully specified

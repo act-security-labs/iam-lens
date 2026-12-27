@@ -156,6 +156,18 @@ export interface ResourceAccessRequest {
   principalScope?: WhoCanPrincipalScope
 
   /**
+   * AWS service principals to test on specific actions, keyed by action, such as
+   * `{ 's3:GetObject': ['cloudfront.amazonaws.com'] }`. Each service is tested on its own
+   * actions, in addition to the principals the request otherwise tests, with or without a
+   * `principalScope`. The simulation decides access, so a service that only a wildcard
+   * `Principal` can allow is returned too. A pair the request already tests is simulated once.
+   * Action names match `actions` case-insensitively, and other actions are ignored. An entry
+   * that is not a service principal is returned in `principalsNotFound`. Foundation model
+   * requests test no service principals.
+   */
+  servicePrincipalsByAction?: Record<string, string[]>
+
+  /**
    * Whether to ignore an existing principal index. This is for testing purposes.
    */
   ignorePrincipalIndex?: boolean
@@ -376,6 +388,7 @@ export async function whoCan(
       sort: request.sort,
       denyDetailsCallback: request.denyDetailsCallback,
       principalScope: request.principalScope,
+      servicePrincipalsByAction: request.servicePrincipalsByAction,
       discoveryContextKeyConstraints: request.discoveryContextKeyConstraints
     })
 

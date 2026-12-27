@@ -1,0 +1,17 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AllowAnyServiceFromSourceAccount",
+      "Effect": "Allow",
+      "Principal": "*",
+      "Action": ["s3:GetObject", "s3:PutObject"],
+      "Resource": "arn:aws:s3:::source-account-wildcard-bucket/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:SourceAccount": "400000000001"
+        }
+      }
+    }
+  ]
+}

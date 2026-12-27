@@ -256,6 +256,237 @@ const whoCanIntegrationTests: WhoCanIntegrationTest[] = [
     }
   },
   {
+    name: 'a service principal listed for one action is tested only on that action',
+    data: '2',
+    request: {
+      resource: 'arn:aws:s3:::public-read-write-bucket/example.txt',
+      resourceAccount: '400000000002',
+      actions: ['s3:GetObject', 's3:PutObject'],
+      principalScope: {},
+      servicePrincipalsByAction: { 's3:GetObject': ['cloudfront.amazonaws.com'] }
+    },
+    expected: {
+      who: [
+        {
+          principal: 'cloudfront.amazonaws.com',
+          service: 's3',
+          action: 'GetObject',
+          level: 'read',
+          resourceType: 'object'
+        }
+      ]
+    },
+    simulationCounts: { withIndex: 1, withoutIndex: 1 }
+  },
+  {
+    name: 'a service principal in the principal scope is tested on every action',
+    data: '2',
+    request: {
+      resource: 'arn:aws:s3:::public-read-write-bucket/example.txt',
+      resourceAccount: '400000000002',
+      actions: ['s3:GetObject', 's3:PutObject'],
+      principalScope: { principals: ['cloudfront.amazonaws.com'] }
+    },
+    expected: {
+      who: [
+        {
+          principal: 'cloudfront.amazonaws.com',
+          service: 's3',
+          action: 'GetObject',
+          level: 'read',
+          resourceType: 'object'
+        },
+        {
+          principal: 'cloudfront.amazonaws.com',
+          service: 's3',
+          action: 'PutObject',
+          level: 'write',
+          resourceType: 'object'
+        }
+      ]
+    },
+    simulationCounts: { withIndex: 2, withoutIndex: 2 }
+  },
+  {
+    name: 'a service principal listed for an action is found without a principal scope',
+    data: '2',
+    request: {
+      resource: 'arn:aws:s3:::source-account-wildcard-bucket/example.txt',
+      resourceAccount: '400000000002',
+      actions: ['s3:GetObject', 's3:PutObject'],
+      servicePrincipalsByAction: { 's3:GetObject': ['cloudfront.amazonaws.com'] }
+    },
+    expected: {
+      who: [
+        {
+          principal: 'arn:aws:iam::400000000002:role/s3-reader',
+          service: 's3',
+          action: 'GetObject',
+          level: 'read',
+          resourceType: 'object'
+        },
+        {
+          principal: 'cloudfront.amazonaws.com',
+          service: 's3',
+          action: 'GetObject',
+          level: 'read',
+          resourceType: 'object',
+          conditions: conditionExpression(
+            'StringEquals',
+            'aws:SourceAccount',
+            ['400000000001'],
+            resourceAllowSource('AllowAnyServiceFromSourceAccount')
+          ),
+          ignoredConditions: ignoredAllowCondition(
+            'resource',
+            'StringEquals',
+            'aws:SourceAccount',
+            ['400000000001']
+          )
+        }
+      ]
+    }
+  },
+  {
+    name: 'a listed service principal adds to the principals of a principal scope',
+    data: '2',
+    request: {
+      resource: 'arn:aws:s3:::source-account-wildcard-bucket/example.txt',
+      resourceAccount: '400000000002',
+      actions: ['s3:GetObject', 's3:PutObject'],
+      principalScope: { principals: ['arn:aws:iam::400000000002:role/s3-reader'] },
+      servicePrincipalsByAction: { 's3:GetObject': ['cloudfront.amazonaws.com'] }
+    },
+    expected: {
+      who: [
+        {
+          principal: 'arn:aws:iam::400000000002:role/s3-reader',
+          service: 's3',
+          action: 'GetObject',
+          level: 'read',
+          resourceType: 'object'
+        },
+        {
+          principal: 'cloudfront.amazonaws.com',
+          service: 's3',
+          action: 'GetObject',
+          level: 'read',
+          resourceType: 'object',
+          conditions: conditionExpression(
+            'StringEquals',
+            'aws:SourceAccount',
+            ['400000000001'],
+            resourceAllowSource('AllowAnyServiceFromSourceAccount')
+          ),
+          ignoredConditions: ignoredAllowCondition(
+            'resource',
+            'StringEquals',
+            'aws:SourceAccount',
+            ['400000000001']
+          )
+        }
+      ]
+    }
+  },
+  {
+    name: 'listed actions match the requested actions case-insensitively',
+    data: '2',
+    request: {
+      resource: 'arn:aws:s3:::public-read-write-bucket/example.txt',
+      resourceAccount: '400000000002',
+      actions: ['s3:GetObject', 's3:PutObject'],
+      principalScope: {},
+      servicePrincipalsByAction: { 'S3:getobject': ['cloudfront.amazonaws.com'] }
+    },
+    expected: {
+      who: [
+        {
+          principal: 'cloudfront.amazonaws.com',
+          service: 's3',
+          action: 'GetObject',
+          level: 'read',
+          resourceType: 'object'
+        }
+      ]
+    },
+    simulationCounts: { withIndex: 1, withoutIndex: 1 }
+  },
+  {
+    name: 'a listed action that is not requested is ignored',
+    data: '2',
+    request: {
+      resource: 'arn:aws:s3:::public-read-write-bucket/example.txt',
+      resourceAccount: '400000000002',
+      actions: ['s3:GetObject'],
+      principalScope: {},
+      servicePrincipalsByAction: { 's3:PutObject': ['cloudfront.amazonaws.com'] }
+    },
+    expected: { who: [] },
+    simulationCounts: { withIndex: 0, withoutIndex: 0 }
+  },
+  {
+    name: 'a listed entry that is not a service principal is not found',
+    data: '2',
+    request: {
+      resource: 'arn:aws:s3:::public-read-write-bucket/example.txt',
+      resourceAccount: '400000000002',
+      actions: ['s3:GetObject'],
+      principalScope: {},
+      servicePrincipalsByAction: {
+        's3:GetObject': ['arn:aws:iam::400000000002:role/s3-reader']
+      }
+    },
+    expected: { who: [], principalsNotFound: ['arn:aws:iam::400000000002:role/s3-reader'] },
+    simulationCounts: { withIndex: 0, withoutIndex: 0 }
+  },
+  {
+    name: 'a listed service principal the scope already tests is simulated once',
+    data: '2',
+    request: {
+      resource: 'arn:aws:s3:::service-sourceaccount-bucket/example.txt',
+      resourceAccount: '400000000002',
+      actions: ['s3:PutObject'],
+      principalScope: { allDiscoveredServicePrincipals: true },
+      servicePrincipalsByAction: { 's3:PutObject': ['lambda.amazonaws.com'] }
+    },
+    expected: {
+      who: [
+        {
+          principal: 'lambda.amazonaws.com',
+          service: 's3',
+          action: 'PutObject',
+          level: 'write',
+          resourceType: 'object',
+          conditions: conditionExpression(
+            'StringEquals',
+            'aws:SourceAccount',
+            ['400000000001'],
+            resourceAllowSource('AllowLambdaFromDifferentSourceAccount')
+          ),
+          ignoredConditions: ignoredAllowCondition(
+            'resource',
+            'StringEquals',
+            'aws:SourceAccount',
+            ['400000000001']
+          )
+        }
+      ]
+    },
+    simulationCounts: { withIndex: 1, withoutIndex: 1 }
+  },
+  {
+    name: 'foundation model requests test no listed service principals',
+    data: '1',
+    request: {
+      resource: 'arn:aws:bedrock:us-east-1::foundation-model/example.model-v1:0',
+      actions: ['bedrock:GetFoundationModel'],
+      principalScope: {},
+      servicePrincipalsByAction: { 'bedrock:GetFoundationModel': ['cloudfront.amazonaws.com'] }
+    },
+    expected: { who: [] },
+    simulationCounts: { withIndex: 0, withoutIndex: 0 }
+  },
+  {
     name: 'CloudFront OAC whoCan grant returns the service principal not an OAI',
     data: '3',
     request: {
