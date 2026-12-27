@@ -1246,7 +1246,7 @@ export class WhoCanProcessor {
     const listed = servicePrincipalActionsToSimulate(
       actions,
       request.servicePrincipalsByAction ?? {},
-      specificPrincipalSet
+      (principal) => specificPrincipalSet.has(principal)
     )
     state.principalsNotFound.push(...listed.notServicePrincipals)
     if (!isFoundationModel) {

@@ -13,7 +13,7 @@ describe('servicePrincipalActionsToSimulate', () => {
     const result = servicePrincipalActionsToSimulate(
       ['s3:GetObject', 's3:PutObject'],
       servicePrincipalsByAction,
-      new Set()
+      () => false
     )
 
     //Then each service has only its own actions
@@ -26,20 +26,24 @@ describe('servicePrincipalActionsToSimulate', () => {
     expect(result.notServicePrincipals).toEqual([])
   })
 
-  it('should skip a principal that is already tested on every action', () => {
-    //Given a listed service that the request already tests
-    const tested = new Set(['cloudfront.amazonaws.com'])
+  it('should skip the actions a principal is already tested on', () => {
+    //Given a listed service that the request already tests on one of its two actions
+    const isAlreadyTested = (principal: string, action: string) =>
+      principal === 'cloudfront.amazonaws.com' && action === 's3:GetObject'
 
     //When we compute the pairs to simulate
     const result = servicePrincipalActionsToSimulate(
-      ['s3:GetObject'],
-      { 's3:GetObject': ['cloudfront.amazonaws.com', 'logs.amazonaws.com'] },
-      tested
+      ['s3:GetObject', 's3:PutObject'],
+      {
+        's3:GetObject': ['cloudfront.amazonaws.com'],
+        's3:PutObject': ['cloudfront.amazonaws.com']
+      },
+      isAlreadyTested
     )
 
-    //Then only the other service is left
+    //Then only the other action is left
     expect(result.actionsByServicePrincipal).toEqual(
-      new Map([['logs.amazonaws.com', new Set(['s3:GetObject'])]])
+      new Map([['cloudfront.amazonaws.com', new Set(['s3:PutObject'])]])
     )
   })
 
@@ -54,7 +58,7 @@ describe('servicePrincipalActionsToSimulate', () => {
     const result = servicePrincipalActionsToSimulate(
       ['s3:GetObject'],
       servicePrincipalsByAction,
-      new Set()
+      () => false
     )
 
     //Then the pair appears once, spelled as the request spells it
@@ -69,7 +73,7 @@ describe('servicePrincipalActionsToSimulate', () => {
     const result = servicePrincipalActionsToSimulate(
       ['s3:GetObject'],
       { 's3:DeleteObject': ['logs.amazonaws.com', 'not-a-service'] },
-      new Set()
+      () => false
     )
 
     //Then nothing is added or reported
@@ -85,7 +89,7 @@ describe('servicePrincipalActionsToSimulate', () => {
     const result = servicePrincipalActionsToSimulate(
       ['s3:GetObject', 's3:PutObject'],
       { 's3:GetObject': entries, 's3:PutObject': entries },
-      new Set()
+      () => false
     )
 
     //Then they are reported and not simulated

@@ -5,14 +5,14 @@ import { equalsIgnoreCase, isServicePrincipal } from '@actsecurity/iam-utils'
  *
  * @param actions The actions the request tests.
  * @param servicePrincipalsByAction Service principal names to test, keyed by action.
- * @param principalsTestedOnEveryAction Principals the request already tests on every action.
+ * @param isAlreadyTested Whether the request already tests a principal on an action.
  * @returns The actions to test for each added service principal, spelled as in `actions`, and
  * the listed entries that are not service principals.
  */
 export function servicePrincipalActionsToSimulate(
   actions: string[],
   servicePrincipalsByAction: Record<string, string[]>,
-  principalsTestedOnEveryAction: Set<string>
+  isAlreadyTested: (principal: string, action: string) => boolean
 ): { actionsByServicePrincipal: Map<string, Set<string>>; notServicePrincipals: string[] } {
   const actionsByServicePrincipal = new Map<string, Set<string>>()
   const notServicePrincipals = new Set<string>()
@@ -22,7 +22,7 @@ export function servicePrincipalActionsToSimulate(
     if (!action) continue
 
     for (const principal of principals) {
-      if (principalsTestedOnEveryAction.has(principal)) continue
+      if (isAlreadyTested(principal, action)) continue
 
       if (!isServicePrincipal(principal)) {
         notServicePrincipals.add(principal)
