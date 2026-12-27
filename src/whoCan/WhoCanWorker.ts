@@ -204,6 +204,7 @@ export async function executeWhoCan(
       resourceTags: workItem.resourceTags,
       action,
       customContextKeys: {},
+      expandAuthorizedResources: true,
       simulationMode,
       s3AbacOverride: whoCanOptions.s3AbacOverride,
       discoveryContextKeyConstraints: whoCanOptions.discoveryContextKeyConstraints
