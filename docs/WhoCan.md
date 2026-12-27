@@ -24,6 +24,26 @@ A supplied `principalScope` tests a service principal the resource policy names 
 
 `allDiscoveredServicePrincipals: true` adds only the service principals the resource policy names. A wildcard `Principal` adds none, which matches the results of a request without a scope.
 
+## AWS Service Principals on Specific Actions
+
+`who-can` finds a service principal when the resource policy names it. A wildcard `Principal` also allows services, but names none. A library caller that needs an answer for a service on particular actions lists them in `servicePrincipalsByAction`:
+
+```ts
+await whoCan(collectConfigs, 'aws', {
+  resource: 'arn:aws:s3:::my-bucket/secret-file.txt',
+  actions: ['s3:GetObject', 's3:PutObject'],
+  servicePrincipalsByAction: { 's3:GetObject': ['cloudfront.amazonaws.com'] }
+})
+```
+
+Here `cloudfront.amazonaws.com` is tested on `s3:GetObject` only. Naming a service in `principalScope.principals` does not limit it this way: it is tested on every action of the request.
+
+- The simulation decides the result, so a listed service is returned only when it is allowed.
+- The listed pairs add to what the request otherwise tests, with or without a `principalScope`. A pair the request already tests is simulated once.
+- Action names match `actions` case-insensitively. Actions that are not requested are ignored.
+- An entry that is not a service principal is not simulated, and is returned in `principalsNotFound`.
+- Foundation model requests test no service principals.
+
 ## Conditional Access Output
 
 Allowed results may include a `conditions` field when access depends on request-context values. This field is a structured expression from `iam-simulate` that describes the conditions under which the principal is allowed. Unconditional allows omit `conditions`.

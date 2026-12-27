@@ -1,0 +1,5 @@
+{
+  "name": "source-account-wildcard-bucket",
+  "region": "us-east-1",
+  "arn": "arn:aws:s3:::source-account-wildcard-bucket"
+}

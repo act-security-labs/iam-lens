@@ -38,5 +38,13 @@
   "external-principal-tag-cross-account-bucket": {
     "accountId": "400000000001",
     "region": "us-east-1"
+  },
+  "public-read-write-bucket": {
+    "accountId": "400000000002",
+    "region": "us-east-1"
+  },
+  "source-account-wildcard-bucket": {
+    "accountId": "400000000002",
+    "region": "us-east-1"
   }
 }
