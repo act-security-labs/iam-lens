@@ -1,0 +1,5 @@
+{
+  "name": "service-sourceorg-bucket",
+  "region": "us-west-2",
+  "arn": "arn:aws:s3:::service-sourceorg-bucket"
+}

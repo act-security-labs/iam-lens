@@ -10,6 +10,7 @@ import {
 } from '@actsecurity/iam-simulate'
 import type { Job } from '@actsecurity/job'
 import { IamCollectClient } from '../collect/client.js'
+import type { ContextKeys } from '../simulate/contextKeys.js'
 import { simulateAnonymousRequest, simulateRequest } from '../simulate/simulate.js'
 import type { S3AbacOverride } from '../utils/s3Abac.js'
 import type { WhoCanAllowed, WhoCanAllowedResourcePattern } from './whoCan.js'
@@ -24,6 +25,12 @@ interface BaseWhoCanWorkItem {
 
   /** Complete caller-supplied resource tags, or no additional tag knowledge. */
   resourceTags?: Record<string, string> | null
+
+  /** Caller-supplied context key values for the simulated request. */
+  customContextKeys?: ContextKeys
+
+  /** Context keys the simulated request does not have. */
+  absentContextKeys?: string[]
 
   /** IAM action evaluated by this scheduled simulation. */
   action: string
@@ -203,7 +210,8 @@ export async function executeWhoCan(
       resourceAccount,
       resourceTags: workItem.resourceTags,
       action,
-      customContextKeys: {},
+      customContextKeys: workItem.customContextKeys ?? {},
+      absentContextKeys: workItem.absentContextKeys,
       simulationMode,
       s3AbacOverride: whoCanOptions.s3AbacOverride,
       discoveryContextKeyConstraints: whoCanOptions.discoveryContextKeyConstraints

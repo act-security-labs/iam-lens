@@ -7,6 +7,7 @@ import { Worker } from 'worker_threads'
 import { type ClientFactoryPlugin, getCollectClient } from '../collect/collect.js'
 import { IamCollectClient } from '../collect/client.js'
 import { getAccountIdForResource, getResourcePolicyForResource } from '../resources.js'
+import { assertAbsentContextKeysHaveNoValue, type ContextKeys } from '../simulate/contextKeys.js'
 import { Arn } from '../utils/arn.js'
 import { type S3AbacOverride } from '../utils/s3Abac.js'
 import { getWorkerScriptPath } from '../utils/workerScript.js'
@@ -166,6 +167,19 @@ export interface WhoCanProcessorRequest {
 
   /** Optional scope to limit the set of principals tested. */
   principalScope?: WhoCanPrincipalScope
+
+  /**
+   * Known context key values, applied to every principal the request tests.
+   * Send keys AWS sets only on service calls, such as `aws:SourceOrgID`, in a request scoped to
+   * service principals.
+   */
+  customContextKeys?: ContextKeys
+
+  /**
+   * Context keys known to be absent, applied to every principal the request tests.
+   * A key cannot be both here and in `customContextKeys`.
+   */
+  absentContextKeys?: string[]
 
   /** Caller-provided Discovery context-key certainty constraints for each simulation. */
   discoveryContextKeyConstraints?: DiscoveryContextKeyConstraint[]
@@ -781,7 +795,8 @@ export class WhoCanProcessor {
    * @param scenario - The simulation work to enqueue.
    */
   private enqueueScenario(state: RequestState, scenario: WhoCanWorkItem): void {
-    state.scenarios.enqueue({ ...scenario, resourceTags: state.request.resourceTags })
+    const { resourceTags, customContextKeys, absentContextKeys } = state.request
+    state.scenarios.enqueue({ ...scenario, resourceTags, customContextKeys, absentContextKeys })
     state.created++
     if (!this.simulationNotificationPending) {
       this.simulationNotificationPending = true
@@ -926,6 +941,7 @@ export class WhoCanProcessor {
     if (!request.resourceAccount && !request.resource) {
       throw new Error('Either resourceAccount or resource must be provided in the request.')
     }
+    assertAbsentContextKeysHaveNoValue(request.customContextKeys, request.absentContextKeys)
 
     const isFoundationModel = isAwsFoundationModelArn(resource, { allowResourceWildcards: true })
     const resolvedAccount =

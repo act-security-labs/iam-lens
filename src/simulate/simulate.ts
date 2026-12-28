@@ -41,9 +41,11 @@ import { AssumeRoleActions } from '../utils/sts.js'
 import {
   CONTEXT_KEYS,
   anonymousKnownAbsentContextKeyNames,
+  assertAbsentContextKeysHaveNoValue,
   type ContextKeys,
   contextValue,
   createContextKeys,
+  includesContextKey,
   isAnonymousPrincipalContextKey,
   knownContextKeys,
   RESOURCE_TAG_KEY_PATTERNS
@@ -87,6 +89,13 @@ export interface SimulationRequest {
    * case-insensitively and are authoritative in Discovery mode.
    */
   customContextKeys: ContextKeys
+
+  /**
+   * Context keys the request does not have, matched case-insensitively. A listed key is removed
+   * even when iam-lens generates a value for it, and its absence is authoritative in Discovery
+   * mode. A key cannot be both here and in `customContextKeys`.
+   */
+  absentContextKeys?: string[]
 
   /**
    * Complete resource tag set. A supplied map overrides collected tags; null or undefined
@@ -388,6 +397,10 @@ async function simulateRequestInternal(
   const isFoundationModel = isAwsFoundationModelArn(simulationRequest.resourceArn, {
     allowResourceWildcards: true
   })
+  assertAbsentContextKeysHaveNoValue(
+    simulationRequest.customContextKeys,
+    simulationRequest.absentContextKeys
+  )
   if (variant === 'anonymous') {
     const invalidContextKey = Object.keys(simulationRequest.customContextKeys).find(
       isAnonymousPrincipalContextKey
@@ -863,7 +876,10 @@ function makeGeneratedDiscoveryContextKeyNames(
       generatedContextKeyNames.push(key)
     }
   }
-  generatedContextKeyNames.push(...Object.keys(request.customContextKeys))
+  generatedContextKeyNames.push(
+    ...Object.keys(request.customContextKeys),
+    ...(request.absentContextKeys ?? [])
+  )
 
   if (resourceTagsAreKnown) {
     generatedContextKeyNames.push(
@@ -1053,9 +1069,9 @@ function constraintKeyNamesMatch(callerKeyName: string, generatedKeyName: string
 /**
  * Convert an iam-lens-generated context key into an iam-simulate Discovery constraint.
  *
- * Caller-provided context values remain fully authoritative. A stored PrincipalTag whose role
- * session may override it has known presence but an unknown value. All other generated keys remain
- * fully known except for the documented service-source exceptions.
+ * Caller-provided context values and absent keys remain fully authoritative. A stored PrincipalTag
+ * whose role session may override it has known presence but an unknown value. All other generated
+ * keys remain fully known except for the documented service-source exceptions.
  *
  * @param keyName the literal context key or slash-delimited key pattern
  * @param simulationRequest the normalized request whose context certainty is modeled
@@ -1067,11 +1083,14 @@ export function discoveryConstraintForGeneratedKey(
   keyName: string,
   simulationRequest: Pick<
     InternalSimulationRequest,
-    'customContextKeys' | 'simulationMode' | 'principal'
+    'customContextKeys' | 'absentContextKeys' | 'simulationMode' | 'principal'
   >,
   mutablePrincipalTagKeys?: ReadonlySet<string>
 ): DiscoveryContextKeyConstraint {
-  if (hasCustomContextKey(simulationRequest.customContextKeys, keyName)) {
+  if (
+    hasCustomContextKey(simulationRequest.customContextKeys, keyName) ||
+    includesContextKey(simulationRequest.absentContextKeys ?? [], keyName)
+  ) {
     return { keyName, presenceIsKnown: true, valueIsKnown: true }
   }
 

@@ -30,6 +30,7 @@ import {
   mostSpecificMatchingResourceTypePatterns,
   splitArnParts
 } from '@actsecurity/iam-utils'
+import { type ContextKeys } from '../simulate/contextKeys.js'
 import { Arn } from '../utils/arn.js'
 import { type S3AbacOverride } from '../utils/s3Abac.js'
 import { AssumeRoleActions } from '../utils/sts.js'
@@ -129,6 +130,27 @@ export interface ResourceAccessRequest {
    * If true, grant details will be collected for allowed simulations.
    */
   collectGrantDetails?: boolean
+
+  /**
+   * Known context key values, such as `{ 'aws:SourceOrgID': 'o-1234567890' }`. A value replaces
+   * the one iam-lens generates, and conditions on the key are decided instead of returned in
+   * `conditions`. Key names are matched case-insensitively.
+   *
+   * The values apply to every principal the request tests. AWS sets `aws:SourceAccount`,
+   * `aws:SourceArn`, `aws:SourceOrgID`, and `aws:SourceOrgPaths` only on calls an AWS service
+   * makes, so send those in a request scoped to service principals: with a role in scope they can
+   * report access the role does not have. A request that tests anonymous access cannot set
+   * principal-derived keys such as `aws:PrincipalArn`.
+   */
+  customContextKeys?: ContextKeys
+
+  /**
+   * Context keys the request does not have, such as `['aws:SourceOrgID', 'aws:SourceOrgPaths']`
+   * for a service acting for an account outside any organization. Without this, iam-lens fills
+   * those two keys from the organization of the resource. Applies to every principal the request
+   * tests. A key cannot be both here and in `customContextKeys`.
+   */
+  absentContextKeys?: string[]
 
   /**
    * Caller-provided Discovery context-key certainty constraints for every simulation in this request.
@@ -376,6 +398,8 @@ export async function whoCan(
       sort: request.sort,
       denyDetailsCallback: request.denyDetailsCallback,
       principalScope: request.principalScope,
+      customContextKeys: request.customContextKeys,
+      absentContextKeys: request.absentContextKeys,
       discoveryContextKeyConstraints: request.discoveryContextKeyConstraints
     })
 

@@ -15,15 +15,16 @@ import type { LightRequestAnalysis } from './requestAnalysis.js'
  * Build the expected iam-simulate source metadata for a resource-policy allow statement.
  *
  * @param statementId the expected statement ID
+ * @param statementIndex the expected 1-based position of the statement in the policy
  * @returns the expected resource-policy source metadata
  */
-function resourceAllowSource(statementId: string) {
+function resourceAllowSource(statementId: string, statementIndex: number = 1) {
   return {
     effect: 'Allow',
     policyIdentifier: undefined,
     policyType: 'resource',
     statementId,
-    statementIndex: 1
+    statementIndex
   }
 }
 
@@ -2368,6 +2369,182 @@ const whoCanIntegrationTests: WhoCanIntegrationTest[] = [
         }
       ]
     }
+  },
+  {
+    name: 'aws:SourceOrgID of another org stays a condition when the request gives no value',
+    data: '2',
+    request: {
+      resource: 'arn:aws:s3:::service-sourceorg-bucket/other-org-id/example.txt',
+      resourceAccount: '400000000002',
+      actions: ['s3:PutObject'],
+      principalScope: { allDiscoveredServicePrincipals: true }
+    },
+    expected: {
+      who: [
+        {
+          action: 'PutObject',
+          principal: 'lambda.amazonaws.com',
+          service: 's3',
+          level: 'write',
+          resourceType: 'object',
+          conditions: conditionExpression(
+            'StringEquals',
+            'aws:SourceOrgID',
+            ['o-55555555'],
+            resourceAllowSource('AllowLambdaFromOtherOrg', 2)
+          ),
+          ignoredConditions: ignoredAllowCondition('resource', 'StringEquals', 'aws:SourceOrgID', [
+            'o-55555555'
+          ])
+        }
+      ]
+    }
+  },
+  {
+    name: 'a matching aws:SourceOrgID value allows the service with no condition left',
+    data: '2',
+    request: {
+      resource: 'arn:aws:s3:::service-sourceorg-bucket/other-org-id/example.txt',
+      resourceAccount: '400000000002',
+      actions: ['s3:PutObject'],
+      principalScope: { allDiscoveredServicePrincipals: true },
+      customContextKeys: { 'aws:SourceOrgID': 'o-55555555' }
+    },
+    expected: {
+      who: [
+        {
+          action: 'PutObject',
+          principal: 'lambda.amazonaws.com',
+          service: 's3',
+          level: 'write',
+          resourceType: 'object'
+        }
+      ]
+    }
+  },
+  {
+    name: 'aws:SourceOrgID defaults to the org of the resource when the request gives no value',
+    data: '2',
+    request: {
+      resource: 'arn:aws:s3:::service-sourceorg-bucket/own-org-id/example.txt',
+      resourceAccount: '400000000002',
+      actions: ['s3:PutObject'],
+      principalScope: { allDiscoveredServicePrincipals: true }
+    },
+    expected: {
+      who: [
+        {
+          action: 'PutObject',
+          principal: 'lambda.amazonaws.com',
+          service: 's3',
+          level: 'write',
+          resourceType: 'object'
+        }
+      ]
+    }
+  },
+  {
+    name: 'a different aws:SourceOrgID value denies the service',
+    data: '2',
+    request: {
+      resource: 'arn:aws:s3:::service-sourceorg-bucket/own-org-id/example.txt',
+      resourceAccount: '400000000002',
+      actions: ['s3:PutObject'],
+      principalScope: { allDiscoveredServicePrincipals: true },
+      customContextKeys: { 'aws:SourceOrgID': 'o-55555555' }
+    },
+    expected: { who: [] }
+  },
+  {
+    name: 'an absent aws:SourceOrgID denies the service even when the resource is in the required org',
+    data: '2',
+    request: {
+      resource: 'arn:aws:s3:::service-sourceorg-bucket/own-org-id/example.txt',
+      resourceAccount: '400000000002',
+      actions: ['s3:PutObject'],
+      principalScope: { allDiscoveredServicePrincipals: true },
+      absentContextKeys: ['aws:SourceOrgID']
+    },
+    expected: { who: [] }
+  },
+  {
+    name: 'aws:SourceOrgPaths of another org stays a condition when the request gives no value',
+    data: '2',
+    request: {
+      resource: 'arn:aws:s3:::service-sourceorg-bucket/other-org-path/example.txt',
+      resourceAccount: '400000000002',
+      actions: ['s3:PutObject'],
+      principalScope: { allDiscoveredServicePrincipals: true }
+    },
+    expected: {
+      who: [
+        {
+          action: 'PutObject',
+          principal: 'lambda.amazonaws.com',
+          service: 's3',
+          level: 'write',
+          resourceType: 'object',
+          conditions: conditionExpression(
+            'ForAnyValue:StringLike',
+            'aws:SourceOrgPaths',
+            ['o-55555555/r-cd34/*'],
+            resourceAllowSource('AllowLambdaFromOtherOrgPath', 4)
+          ),
+          ignoredConditions: ignoredAllowCondition(
+            'resource',
+            'ForAnyValue:StringLike',
+            'aws:SourceOrgPaths',
+            ['o-55555555/r-cd34/*']
+          )
+        }
+      ]
+    }
+  },
+  {
+    name: 'a matching aws:SourceOrgPaths value allows the service with no condition left',
+    data: '2',
+    request: {
+      resource: 'arn:aws:s3:::service-sourceorg-bucket/other-org-path/example.txt',
+      resourceAccount: '400000000002',
+      actions: ['s3:PutObject'],
+      principalScope: { allDiscoveredServicePrincipals: true },
+      customContextKeys: { 'aws:SourceOrgPaths': ['o-55555555/r-cd34/ou-cd34-child1/'] }
+    },
+    expected: {
+      who: [
+        {
+          action: 'PutObject',
+          principal: 'lambda.amazonaws.com',
+          service: 's3',
+          level: 'write',
+          resourceType: 'object'
+        }
+      ]
+    }
+  },
+  {
+    name: 'a different aws:SourceOrgPaths value denies the service',
+    data: '2',
+    request: {
+      resource: 'arn:aws:s3:::service-sourceorg-bucket/own-org-path/example.txt',
+      resourceAccount: '400000000002',
+      actions: ['s3:PutObject'],
+      principalScope: { allDiscoveredServicePrincipals: true },
+      customContextKeys: { 'aws:SourceOrgPaths': ['o-55555555/r-cd34/'] }
+    },
+    expected: { who: [] }
+  },
+  {
+    name: 'an absent aws:SourceOrgPaths denies the service even when the resource is in the required path',
+    data: '2',
+    request: {
+      resource: 'arn:aws:s3:::service-sourceorg-bucket/own-org-path/example.txt',
+      resourceAccount: '400000000002',
+      actions: ['s3:PutObject'],
+      principalScope: { allDiscoveredServicePrincipals: true },
+      absentContextKeys: ['aws:SourceOrgPaths']
+    },
+    expected: { who: [] }
   },
   {
     name: 'ListBucket with condition',
@@ -5479,6 +5656,26 @@ describe('whoCan Integration Tests', () => {
           ignorePrincipalIndex: true
         })
       ).rejects.toThrow('simulation errors')
+    }
+  )
+
+  it.each([0, 1])(
+    'rejects a context key that has a value and is also absent, with %s workers',
+    async (workerThreads) => {
+      //Given a request that contradicts itself, with names that differ only in casing
+      //When whoCan evaluates it
+      //Then the request fails and names the key
+      await expect(
+        whoCan(getTestDatasetConfigs('2'), 'aws', {
+          resource: 'arn:aws:s3:::service-sourceorg-bucket/own-org-id/example.txt',
+          resourceAccount: '400000000002',
+          actions: ['s3:PutObject'],
+          principalScope: { allDiscoveredServicePrincipals: true },
+          customContextKeys: { 'aws:SourceOrgID': 'o-44444444' },
+          absentContextKeys: ['AWS:SourceOrgId'],
+          workerThreads
+        })
+      ).rejects.toThrow('AWS:SourceOrgId')
     }
   )
 

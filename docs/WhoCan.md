@@ -24,6 +24,35 @@ A supplied `principalScope` tests a service principal the resource policy names 
 
 `allDiscoveredServicePrincipals: true` adds only the service principals the resource policy names. A wildcard `Principal` adds none, which matches the results of a request without a scope.
 
+## Known Context Key Values
+
+Library callers can tell `whoCan` what they already know about the request. Conditions on those keys are then decided instead of returned in `conditions`.
+
+- `customContextKeys` gives a key a value. It replaces the value `iam-lens` generates.
+- `absentContextKeys` says the request does not have a key. `iam-lens` fills `aws:SourceOrgID` and `aws:SourceOrgPaths` for service principals from the organization of the resource, so a service acting for an account outside any organization needs both keys listed here.
+
+```ts
+await whoCan(configs, 'aws', {
+  resource: 'arn:aws:s3:::example-bucket/AWSLogs/obj',
+  actions: ['s3:PutObject'],
+  principalScope: { allDiscoveredServicePrincipals: true },
+  customContextKeys: { 'aws:SourceOrgID': 'o-1234567890' }
+})
+```
+
+For a policy that allows a service when `aws:SourceOrgID` is `o-1234567890`:
+
+| Request                                                    | Result                                                                                           |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `customContextKeys: { 'aws:SourceOrgID': 'o-1234567890' }` | allowed, without `conditions`                                                                    |
+| `customContextKeys: { 'aws:SourceOrgID': 'o-other' }`      | not allowed                                                                                      |
+| `absentContextKeys: ['aws:SourceOrgID']`                   | not allowed                                                                                      |
+| neither                                                    | allowed; `conditions` holds the key unless the resource is itself in organization `o-1234567890` |
+
+The values apply to **every** principal the request tests. AWS sets `aws:SourceAccount`, `aws:SourceArn`, `aws:SourceOrgID`, and `aws:SourceOrgPaths` only on calls an AWS service makes, so send them in a request scoped to service principals. With a role in scope, they can report access the role does not have.
+
+They do not change which principals are tested. A key cannot be in both fields. Requests that test anonymous access cannot set principal-derived keys such as `aws:PrincipalArn`.
+
 ## Conditional Access Output
 
 Allowed results may include a `conditions` field when access depends on request-context values. This field is a structured expression from `iam-simulate` that describes the conditions under which the principal is allowed. Unconditional allows omit `conditions`.
