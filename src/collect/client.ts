@@ -1147,6 +1147,9 @@ export class IamCollectClient {
     const arnParts = splitArnParts(resourceArn)
     if (arnParts.service === 's3' && arnParts.region === '' && arnParts.accountId === '') {
       resourceArn = resourceArn.split('/')[0]
+    } else if (arnParts.service === 's3' && arnParts.resourceType === 'accesspoint') {
+      // The policy of an access point covers its objects: accesspoint/<name>/object/<key>
+      resourceArn = resourceArn.split('/').slice(0, 2).join('/')
     }
 
     const cacheKey = `resourcePolicy:${accountId}:${resourceArn}`
