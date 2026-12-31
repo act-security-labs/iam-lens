@@ -37,7 +37,9 @@ import {
   getResourcePolicyForResource
 } from '../resources.js'
 import { type S3AbacOverride } from '../utils/s3Abac.js'
+import { bucketArnForAccessPointArn, s3AccessPointArn } from '../utils/s3AccessPoint.js'
 import { AssumeRoleActions } from '../utils/sts.js'
+import { actionReachesBucket, requireBucketPermission } from './accessPointBucket.js'
 import {
   CONTEXT_KEYS,
   anonymousKnownAbsentContextKeyNames,
@@ -55,6 +57,12 @@ import {
   roleSessionTagCapability,
   type RoleSessionTagCapability
 } from './roleSessionTags.js'
+
+const accessPointContextKeyNames = [
+  's3:DataAccessPointAccount',
+  's3:DataAccessPointArn',
+  's3:AccessPointNetworkOrigin'
+]
 
 const kmsRetireGrantAction = 'kms:retiregrant'
 
@@ -363,12 +371,15 @@ export async function simulateVirtualResourceRequest(
  * @param input the normalized caller input
  * @param variant the policy-source behavior selected by the public entry point
  * @param collectClient the IAM collect client used for applicable data lookups
+ * @param evaluatedPolicies `resourceSide` leaves out the principal's own policies, for a second
+ *   resource whose policies also apply to a request that the principal's policies already allow
  * @returns the normalized request and simulation result
  */
 async function simulateRequestInternal(
   input: InternalSimulationRequest,
   variant: SimulationVariant,
-  collectClient: IamCollectClient
+  collectClient: IamCollectClient,
+  evaluatedPolicies: 'all' | 'resourceSide' = 'all'
 ): Promise<SimulateRequestResult> {
   const simulationRequest = { ...input }
   const originalPrincipal = simulationRequest.principal
@@ -495,11 +506,10 @@ async function simulateRequestInternal(
     }
   }
 
-  const principalPolicyInputs = await principalPoliciesForVariant(
-    variant,
-    simulationRequest,
-    collectClient
-  )
+  const principalPolicyInputs =
+    evaluatedPolicies === 'resourceSide'
+      ? resourceSidePrincipalPolicyInputs(variant)
+      : await principalPoliciesForVariant(variant, simulationRequest, collectClient)
   const resourcePolicyInputs = await resourcePoliciesForVariant(
     variant,
     simulationRequest,
@@ -536,7 +546,8 @@ async function simulateRequestInternal(
     }
   )
 
-  const vpcEndpointPolicy = await getVpcEndpointPolicy(collectClient, contextKeys)
+  const vpcEndpointPolicy =
+    evaluatedPolicies === 'all' ? await getVpcEndpointPolicy(collectClient, contextKeys) : undefined
   request.contextVariables = contextKeys
 
   const simulation: Simulation = {
@@ -589,7 +600,103 @@ async function simulateRequestInternal(
     simulationMode: simulationRequest.simulationMode,
     discoveryContextKeyConstraints
   })
-  return { request, result }
+
+  if (!includeResourceMetadata) {
+    return { request, result }
+  }
+  return {
+    request,
+    result: await applyAccessPointBucketPermission(
+      result,
+      input,
+      simulationRequest,
+      variant,
+      contextKeys,
+      collectClient
+    )
+  }
+}
+
+/**
+ * Limit an S3 access point result to the access that the policies of its bucket also permit.
+ *
+ * The access point result stands on its own when the bucket was not collected, because its policy
+ * is then unknown rather than missing.
+ *
+ * @param result the result of the request against the access point
+ * @param input the caller input, before normalization
+ * @param request the normalized request
+ * @param variant the simulation policy-source variant
+ * @param contextKeys the context of the access point request
+ * @param collectClient the data client
+ * @returns the result limited by the bucket, or the given result when no bucket applies
+ */
+async function applyAccessPointBucketPermission(
+  result: RunSimulationResults,
+  input: InternalSimulationRequest,
+  request: InternalSimulationRequest,
+  variant: SimulationVariant,
+  contextKeys: ContextKeys,
+  collectClient: IamCollectClient
+): Promise<RunSimulationResults> {
+  const accessPointArn = request.resourceArn && s3AccessPointArn(request.resourceArn)
+  const [service, serviceAction] = request.action.split(':')
+  if (!accessPointArn || !(await actionReachesBucket(service, serviceAction))) {
+    return result
+  }
+  const accessPointAccount = request.resourceAccount!
+  const { bucket } = await collectClient.getAccessPointDetails(accessPointAccount, accessPointArn)
+  const bucketAccount = bucket && (await collectClient.getAccountIdForBucket(bucket))
+  if (!bucketAccount) {
+    return result
+  }
+
+  const accessPointContext = Object.fromEntries(
+    Object.entries(contextKeys).filter(([key]) => accessPointContextKeyNames.includes(key))
+  )
+  const simulateBucket = async (accessPointResource: string) => {
+    const bucketResourceArn = bucketArnForAccessPointArn(accessPointResource, bucket)
+    if (!bucketResourceArn) {
+      return undefined
+    }
+    const bucketRequest = {
+      ...input,
+      resourceArn: bucketResourceArn,
+      resourceAccount: bucketAccount,
+      resourceTags: undefined,
+      sessionPolicy: undefined,
+      customContextKeys: { ...accessPointContext, ...input.customContextKeys }
+    }
+    const bucketSimulation = await simulateRequestInternal(
+      bucketRequest,
+      variant,
+      collectClient,
+      'resourceSide'
+    )
+    return bucketSimulation.result
+  }
+
+  // A bucket owner must authorize an access point of another account in the bucket policy.
+  const requireBucketPolicyAllow = bucketAccount !== accessPointAccount
+  return requireBucketPermission(
+    result,
+    request.resourceArn!,
+    simulateBucket,
+    requireBucketPolicyAllow
+  )
+}
+
+/**
+ * Principal-side inputs that never restrict a request, so that only resource-side policies decide.
+ *
+ * @param variant the simulation policy-source variant
+ * @returns inputs that allow everything for an authenticated principal
+ */
+function resourceSidePrincipalPolicyInputs(variant: SimulationVariant): PrincipalPolicyInputs {
+  return {
+    ...emptyPrincipalPolicyInputs(),
+    identityPolicies: variant === 'anonymous' ? [] : [syntheticIdentityPolicy]
+  }
 }
 
 /**
@@ -857,6 +964,10 @@ function makeGeneratedDiscoveryContextKeyNames(
   }
   if (request.action.startsWith('s3:')) {
     generatedContextKeyNames.push('s3:DataAccessPointAccount', 's3:DataAccessPointArn')
+    // An access point always has a network origin, so a missing value is unknown rather than absent.
+    if (contextKeys['s3:AccessPointNetworkOrigin'] || !contextKeys['s3:DataAccessPointArn']) {
+      generatedContextKeyNames.push('s3:AccessPointNetworkOrigin')
+    }
   }
   for (const key of ['aws:RequestedRegion', 's3:ResourceAccount']) {
     if (Object.keys(contextKeys).some((contextKey) => equalsIgnoreCase(contextKey, key))) {

@@ -25,6 +25,7 @@ import {
 } from '@actsecurity/iam-utils'
 import BitSet from 'bitset'
 import { gunzipSync, gzipSync } from 'zlib'
+import { s3AccessPointArn } from '../utils/s3AccessPoint.js'
 import { decodeBitSet, decompressPrincipalString, type BitSetInstance } from '../utils/bitset.js'
 
 //TODO: Import this from iam-simulate
@@ -748,6 +749,26 @@ export class IamCollectClient {
   }
 
   /**
+   * Get the bucket behind an S3 access point and the network origin of the access point.
+   *
+   * @param accountId the account that owns the access point
+   * @param accessPointArn the ARN of the access point
+   * @returns the collected values; a multi-region access point has no single bucket
+   */
+  async getAccessPointDetails(
+    accountId: string,
+    accessPointArn: string
+  ): Promise<{ bucket?: string; networkOrigin?: string }> {
+    return this.withCache(`accessPointDetails:${accountId}:${accessPointArn}`, async () => {
+      const metadata = await this.storageClient.getResourceMetadata<
+        { bucket?: string; networkOrigin?: string } | null,
+        {}
+      >(accountId, accessPointArn, 'metadata', {})
+      return metadata ?? {}
+    })
+  }
+
+  /**
    * Load the collected region for an S3 bucket or one of its objects.
    *
    * @param accountId the bucket owner's account
@@ -1147,10 +1168,9 @@ export class IamCollectClient {
     const arnParts = splitArnParts(resourceArn)
     if (arnParts.service === 's3' && arnParts.region === '' && arnParts.accountId === '') {
       resourceArn = resourceArn.split('/')[0]
-    } else if (arnParts.service === 's3' && arnParts.resourceType === 'accesspoint') {
-      // The policy of an access point covers its objects: accesspoint/<name>/object/<key>
-      resourceArn = resourceArn.split('/').slice(0, 2).join('/')
     }
+    // The policy of an access point covers its objects.
+    resourceArn = s3AccessPointArn(resourceArn) ?? resourceArn
 
     const cacheKey = `resourcePolicy:${accountId}:${resourceArn}`
     return this.withCache(cacheKey, async () => {
