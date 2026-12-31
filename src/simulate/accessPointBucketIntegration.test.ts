@@ -3,7 +3,11 @@ import { describe, expect, it } from 'vitest'
 import { testStore } from '../collect/inMemoryClient.js'
 import { saveRole } from '../utils/testUtils.js'
 import { executeWhoCan } from '../whoCan/WhoCanWorker.js'
-import { simulateAnonymousRequest, simulateRequest } from './simulate.js'
+import {
+  simulateAnonymousRequest,
+  simulateExternalResourceRequest,
+  simulateRequest
+} from './simulate.js'
 
 const ownerAccount = '111111111111'
 const otherAccount = '222222222222'
@@ -31,6 +35,7 @@ interface Scenario {
   principalAccount?: string
   bucketAccount?: string
   bucketCollected?: boolean
+  networkOrigin?: string | null
   accessPointStatements?: Statement[]
 }
 
@@ -38,6 +43,7 @@ interface Scenario {
  * Collect a role that may use all of S3, and an access point that lets everyone in.
  */
 async function collectScenario({
+  networkOrigin = 'Internet',
   bucketStatements,
   principalAccount = otherAccount,
   bucketAccount = ownerAccount,
@@ -69,7 +75,7 @@ async function collectScenario({
     name: 'reports',
     bucket: bucketName,
     bucketAccount,
-    networkOrigin: 'Internet'
+    networkOrigin
   })
   await store.saveResourceMetadata(ownerAccount, accessPointArn, 'policy', {
     Version: '2012-10-17',
@@ -312,5 +318,66 @@ describe('S3 access point requests and the bucket policy', () => {
     )
 
     expect(result.type).toEqual(type)
+  })
+
+  describe('network origin in Discovery mode', () => {
+    const vpcOnly = { 's3:AccessPointNetworkOrigin': 'VPC' }
+    const allowVpcAccessPoint: Statement = {
+      Effect: 'Allow',
+      Principal: '*',
+      Action: 's3:*',
+      Resource: `${accessPointArn}/object/*`,
+      Condition: { StringEquals: vpcOnly }
+    }
+    const dependsOnNetworkOrigin = {
+      overallResult: 'Allowed',
+      result: { analysis: { conditions: { key: 's3:AccessPointNetworkOrigin', values: ['VPC'] } } }
+    }
+
+    it('should return a condition when the origin was not collected', async () => {
+      const result = await simulate(
+        { networkOrigin: null, bucketStatements: [delegateTo(vpcOnly)] },
+        { simulationMode: 'Discovery' }
+      )
+
+      expect(result).toMatchObject(dependsOnNetworkOrigin)
+    })
+
+    it('should decide the condition when the origin was collected', async () => {
+      const result = await simulate(
+        { networkOrigin: 'Internet', bucketStatements: [delegateTo(vpcOnly)] },
+        { simulationMode: 'Discovery' }
+      )
+
+      expect(result).toMatchObject({ overallResult: 'ImplicitlyDenied' })
+    })
+
+    it('should return a condition for an external access point', async () => {
+      const { client, principal } = await collectScenario({})
+
+      const { result } = await simulateExternalResourceRequest(
+        {
+          principal,
+          resourceArn: objectArn,
+          resourceAccount: ownerAccount,
+          action: 's3:GetObject',
+          customContextKeys: {},
+          simulationMode: 'Discovery',
+          resourcePolicy: { Version: '2012-10-17', Statement: [allowVpcAccessPoint] }
+        },
+        client
+      )
+
+      expect(result).toMatchObject(dependsOnNetworkOrigin)
+    })
+
+    it('should treat the origin as absent for a direct bucket request', async () => {
+      const result = await simulate(
+        { bucketStatements: [delegateTo(vpcOnly)] },
+        { simulationMode: 'Discovery', resourceArn: `${bucketArn}/2026/report.csv` }
+      )
+
+      expect(result).toMatchObject({ overallResult: 'ImplicitlyDenied' })
+    })
   })
 })
