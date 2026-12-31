@@ -3015,6 +3015,33 @@ describe('IamCollectClient', () => {
         errors: expect.any(Array)
       })
     })
+
+    it.each([
+      ['a single-region access point', 'arn:aws:s3:us-east-1:123456789012:accesspoint/reports'],
+      ['a multi-region access point', 'arn:aws:s3::123456789012:accesspoint/example.mrap']
+    ])('should return the policy of %s for its object ARN', async (_, accessPointArn) => {
+      // Given an access point with a policy
+      const { store, client } = testStore()
+      const accountId = '123456789012'
+      const accessPointPolicy = {
+        Statement: [
+          { Effect: 'Allow', Action: 's3:GetObject', Resource: `${accessPointArn}/object/*` }
+        ]
+      }
+      await store.saveResourceMetadata(accountId, accessPointArn, 'policy', accessPointPolicy)
+
+      // When getting the resource policy for an object behind the access point
+      const result = await client.getResourcePolicyForArn(
+        `${accessPointArn}/object/2026/report.csv`,
+        accountId
+      )
+
+      // Then it should return the access point policy
+      expect(result).toMatchObject({
+        policyDocument: accessPointPolicy,
+        metadata: { name: accessPointArn }
+      })
+    })
   })
 
   describe('getRamSharePolicyForArn', () => {

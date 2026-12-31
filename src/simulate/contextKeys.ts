@@ -10,6 +10,7 @@ import {
 } from '@actsecurity/iam-utils'
 import { IamCollectClient } from '../collect/client.js'
 import { isArnPrincipal, isServicePrincipal } from '../principals.js'
+import { s3AccessPointArn } from '../utils/s3AccessPoint.js'
 import type { InternalSimulationRequest } from './simulate.js'
 
 /**
@@ -321,6 +322,24 @@ export async function createContextKeys(
     isS3BucketOrObjectArn(simulationRequest.resourceArn)
   ) {
     contextKeys['s3:ResourceAccount'] = simulationRequest.resourceAccount
+  }
+
+  // S3 describes the access point that carries the request.
+  const accessPointArn = simulationRequest.resourceArn
+    ? s3AccessPointArn(simulationRequest.resourceArn)
+    : undefined
+  if (accessPointArn && !/[*?]/.test(accessPointArn)) {
+    contextKeys['s3:DataAccessPointArn'] = accessPointArn
+    contextKeys['s3:DataAccessPointAccount'] = simulationRequest.resourceAccount!
+    if (options.includeResourceMetadata !== false) {
+      const { networkOrigin } = await collectClient.getAccessPointDetails(
+        simulationRequest.resourceAccount!,
+        accessPointArn
+      )
+      if (networkOrigin) {
+        contextKeys['s3:AccessPointNetworkOrigin'] = networkOrigin
+      }
+    }
   }
 
   //Resource context keys
