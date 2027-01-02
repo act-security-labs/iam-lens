@@ -1657,6 +1657,42 @@ const whoCanIntegrationTests: WhoCanIntegrationTest[] = [
     }
   },
   {
+    name: 'within an organizational unit',
+    description:
+      'The who-can-ou bucket policy allows s3:ListBucket to principals in one OU of another organization. As in AWS, the aws:PrincipalOrgPaths value ends with a slash. The SSO admin in account 100000000002, which is in that OU, should be allowed, next to the bucket account principals whose identity policies allow it.',
+    data: '1',
+    request: {
+      resource: 'arn:aws:s3:::who-can-ou',
+      actions: ['s3:ListBucket']
+    },
+    expected: {
+      who: [
+        {
+          action: 'ListBucket',
+          principal: 'arn:aws:iam::200000000002:role/S3CrossAccountRole',
+          service: 's3',
+          level: 'list',
+          resourceType: 'bucket'
+        },
+        {
+          action: 'ListBucket',
+          principal: 'arn:aws:iam::200000000002:user/user1',
+          service: 's3',
+          level: 'list',
+          resourceType: 'bucket'
+        },
+        {
+          action: 'ListBucket',
+          principal:
+            'arn:aws:iam::100000000002:role/aws-reserved/sso.amazonaws.com/AWSReservedSSO_AdministratorAccess_0fed56ec5d997fc5',
+          service: 's3',
+          level: 'list',
+          resourceType: 'bucket'
+        }
+      ]
+    }
+  },
+  {
     name: 'within an organization',
     simulationCounts: { withoutIndex: 8, withIndex: 8 },
     data: '1',

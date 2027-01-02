@@ -1299,18 +1299,20 @@ export class IamCollectClient {
    * @returns a tuple containing a boolean indicating success and an array of account IDs
    */
   async getAccountsForOrgPath(orgId: string, ouIds: string[]): Promise<[boolean, string[]]> {
-    const cacheKey = `accountsForOrgPath:${orgId}:${ouIds.join('/')}`
+    // An org path in a policy ends with a slash, so splitting it leaves an empty last ID
+    const pathIds = ouIds.filter((id) => id !== '')
+    const cacheKey = `accountsForOrgPath:${orgId}:${pathIds.join('/')}`
     return this.withCache(cacheKey, async () => {
       const orgUnits = await this.getOrganizationStructure(orgId)
-      if (!orgUnits || ouIds.length === 0) {
+      if (!orgUnits || pathIds.length === 0) {
         return [false, []]
       }
 
-      const rootOu = orgUnits[ouIds[0]]
+      const rootOu = orgUnits[pathIds[0]]
 
       // Now look through the structure to find the OU
       let currentStructure: OrgStructureNode | undefined = rootOu
-      for (const ou of ouIds.slice(1)) {
+      for (const ou of pathIds.slice(1)) {
         currentStructure = currentStructure.children?.[ou]
         if (!currentStructure) {
           return [false, []] // OU not found in the structure
